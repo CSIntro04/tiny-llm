@@ -52,6 +52,7 @@ docs/
 | [model.md](report/model.md) | 模型结构图（含 Block 内张量形状）、按组件的参数量统计、训练设置表 |
 | [experiments.md](report/experiments.md) | 实验 A/B/C 的结果、图表、生成样例、盲评和结论，以及 KV cache 加速实验 D、训练设置实验 E |
 | [reproduction.md](report/reproduction.md) | 2026-11-20 在无 GPU 干净环境复现的完整步骤、实测数据、bf16 问题和改动清单 |
+| [training_llama_ablation.md](report/training_llama_ablation.md) | 实验 F 的 s10m 架构消融训练、结果下载和三 seed 复评步骤 |
 
 ### defense/：答辩
 

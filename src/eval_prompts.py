@@ -186,7 +186,7 @@ def export_blind_sheet(rows: list[dict], out_md: str, key_json: str, seed: int =
 def main() -> None:
     p = argparse.ArgumentParser(description="固定 prompt 批量生成")
     p.add_argument("--runs", nargs="+", required=True)
-    p.add_argument("--grid", choices=["scale", "progress", "sampling"], default="scale")
+    p.add_argument("--grid", choices=["scale", "progress", "sampling", "architecture"], default="scale")
     p.add_argument("--out", required=True, help="输出 jsonl 路径；同名 .md 一起生成")
     p.add_argument("--max_new_tokens", type=int, default=200)
     p.add_argument("--use_cache", action="store_true",
@@ -198,8 +198,10 @@ def main() -> None:
 
     all_prompts = [(k, s) for k, ps in PROMPTS.items() for s in ps]
     default = {"T=0.8,k=50": (0.8, 50, None)}
-    if args.grid == "scale":
-        specs = [(r, "ckpt_best.pt") for r in args.runs]
+    if args.grid in ("scale", "architecture"):
+        # 架构组比较同一训练预算终点，规模组沿用历史最佳 checkpoint。
+        ckpt = "ckpt_last.pt" if args.grid == "architecture" else "ckpt_best.pt"
+        specs = [(r, ckpt) for r in args.runs]
         rows = run_generation_grid(specs, all_prompts, default, [42], args.max_new_tokens,
                                    use_cache=args.use_cache)
     elif args.grid == "progress":

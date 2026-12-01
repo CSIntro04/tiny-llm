@@ -311,6 +311,125 @@ AdamW β=(0.9, 0.95)、weight decay 0.1、grad clip 1.0、seed 1337、bf16。
 6. **局限**：每组只有一个 seed，lr ×2 的 0.119 优势还需要重复实验确认；
    结论只适用于 s10m、300M token、这套 warmup/cosine 设置，不能直接外推到 s50m/s100m。
 
+## 实验 F：s10m 架构消融
+
+每次训练 2,290 步、300,154,880 token。六种架构各跑 seed 1337、2027 和 2028，训练配方沿用 RTX 5090 的 batch、BF16、数据、分词器和学习率计划。四个单项组各自和同 seed 的 GPT 比较，完整 Llama 式组验证组合效果。参数表见[模型说明](model.md#s10m-架构变体)。
+
+### 正式结果
+
+服务器实验 `20261130_234100` 的六组均以 `128 × 2` 完成。下表取各组训练日志 step 2290 的验证 loss，差值为该组减去 GPT。性能指标和分语料结果见 [结果表](../results/architecture_20261130_234100/results.md) 和 [验证曲线](../results/architecture_20261130_234100/val_overlay_tokens.png)。
+
+| 组别 | 最终加权验证 loss | 相对 GPT |
+|---|---:|---:|
+| GPT | 3.0966 | — |
+| RoPE | 2.9813 | −0.1153 |
+| SwiGLU | 3.0204 | −0.0762 |
+| RMSNorm | 3.0990 | +0.0024 |
+| 去偏置 | 3.1121 | +0.0154 |
+| 完整 Llama 式 | **2.9755** | **−0.1211** |
+
+完整 Llama 式将加权 loss 降低约 3.9%，困惑度从 22.12 降至 19.60。在四个单项组中，RoPE 的降幅最大。完整组比 RoPE 单项再低约 0.0059，三 seed 复评见下文。完整组的训练吞吐约 118.0 万 token/s，GPT 约 118.9 万 token/s（−0.7%）。CUDA 峰值已分配显存从 9.10 GB 增至 9.96 GB（+0.85 GB）。这些数字来自同一训练预算和 seed 1337。
+
+### 最终 checkpoint 复评
+
+六组 `ckpt_last.pt` 在固定验证窗口上重新评估，每种语料各评估约 0.82M token。加权 loss 的六组排名与训练日志一致。完整 Llama 式在两种语料上都最低，加权 loss 比 GPT 低 0.122（约 4.0%），比 RoPE 低 0.006。全部六组见[复评表](../results/architecture_20261130_234100/ckpt_eval.md)。
+
+| 组别 | 加权验证 loss | SmolLM | TinyStories |
+|---|---:|---:|---:|
+| GPT | 3.080 | 3.607 | 1.836 |
+| RoPE | 2.964 | 3.475 | 1.754 |
+| 完整 Llama 式 | **2.958** | **3.471** | **1.743** |
+
+### 三个 seed 的统一复评
+
+统一复评 18 个 `ckpt_last.pt`，每种语料各用约 0.82M 个固定验证 token。下表按同 seed 计算加权 loss 差值，负值表示该组更低，数值基于复评表显示的三位小数。[18 组复评原表](../results/architecture_3seeds_20261201_125540/ckpt_eval.md) · [复评包下载与复现步骤](training_llama_ablation.md#8-从网盘复评三个-seed)
+
+| 组别 | 对照组 | seed 1337 | seed 2027 | seed 2028 | 平均差值 |
+|---|---|---:|---:|---:|---:|
+| 完整 Llama 式 | GPT | −0.122 | −0.120 | −0.120 | **−0.1207** |
+| RoPE | GPT | −0.116 | −0.105 | −0.110 | −0.1103 |
+| SwiGLU | GPT | −0.077 | −0.068 | −0.075 | −0.0733 |
+| RMSNorm | GPT | +0.003 | +0.001 | −0.001 | +0.0010 |
+| 去偏置 | GPT | +0.016 | +0.014 | −0.009 | +0.0070 |
+| 完整 Llama 式 | RoPE | −0.006 | −0.015 | −0.010 | −0.0103 |
+
+![各架构相对同 seed GPT 的加权验证 loss 差值](../results/architecture_3seeds_20261201_125540/paired_val_delta.png)
+
+完整 Llama 式相对 GPT 的加权 loss 平均降低约 **3.9%**，相对仅 RoPE 平均降低约 **0.35%**。两种语料在三个 seed 上都支持这一排序。四个单项里，RoPE 改善最大，SwiGLU 也在三个 seed、两种语料上都有改善。RMSNorm 和去偏置的加权差值随 seed 改变方向。结论限于 s10m、约 300M token 和这套训练配方。
+
+本地核对了 14 个 run 的配置和最终训练日志，均完成 step 2290、300,154,880 token。RoPE 和完整 Llama 式的 seed 2027、2028 来自服务器统一复评表及对应的两份原始复评输出。
+
+### 生成样本
+
+每组用相同的 5 个故事提示词和 5 个说明文提示词续写，共 60 条。完整 Llama 式的说明文平均 distinct-2（不同二元组的占比）为 0.774，GPT 和 RoPE 分别为 0.637 和 0.604。三组对 `Photosynthesis is the process` 的续写都有重复和主题偏移。故事组中，GPT 在 `Lily wanted to` 后转写 Timmy，完整 Llama 式保留了 Lily，但把对话角色从 Ben 换成了 Tom。这批样本只覆盖一个采样 seed，distinct-2 反映重复程度，生成质量仍需更大样本的人工评估。见[生成样本](../results/architecture_20261130_234100/samples.md)和[原始 JSONL](../results/architecture_20261130_234100/samples.jsonl)。
+
+### 开跑前
+
+在 Linux 或 WSL2 的 Bash 中，从项目根目录运行。激活 `tiny-llm` 环境，运行 `python src/check_env.py`，确认四个 `data/processed/{smollm,tinystories}_{train,val}.bin` 和原版对应的 `meta.json`、`tokenizer.json` 都在。如果缺数据，优先从已有训练机复制同一份，或按 [README 的数据准备流程](../../README.md#2-数据)恢复。
+
+在同一个 Bash 会话里定义以下函数。5090 用 `128 × 2`，5060 Ti 8GB 先用 `64 × 4`。若任何一组显存不足，把该机器上所有正式组统一改成 `32 × 8`。若在原生 Windows 环境运行，六组统一加 `--compile false`。
+
+```bash
+gpu=(--batch_size 128 --grad_accum 2)       # RTX 5090
+# gpu=(--batch_size 64 --grad_accum 4)      # RTX 5060 Ti 8GB
+# gpu=(--batch_size 32 --grad_accum 8)      # 5060 Ti 显存不足时
+groups=(gpt rope swiglu rmsnorm no_bias llama)
+
+run_arch() {
+    local variant="$1" name="$2"
+    local -a arch=()
+    shift 2
+    case "$variant" in
+        gpt) ;;
+        rope|swiglu|rmsnorm) arch=("--$variant" true) ;;
+        no_bias) arch=(--bias false) ;;
+        llama) arch=(--rope true --swiglu true --rmsnorm true --bias false) ;;
+        *) return 2 ;;
+    esac
+    python src/train.py --config configs/s10m_arch.yaml --name "$name" "${gpu[@]}" "${arch[@]}" "$@"
+}
+```
+
+### 50 步冒烟
+
+在 5060 Ti 上用完整组核验显存。在哪张卡上正式训练，就先在那张卡上测六组。用 `--stop_iter 50` 保留正式学习率计划，用最后三条训练日志的平均 tok/s 估时（每组训练秒数约为 300,154,880 除以该组 tok/s）。`time` 给出包含编译、评估和存档的 50 步墙钟时间，显存看日志的 `mem_gb`。项目规则要求预计超过 10 分钟的训练先确认。
+
+以原版的历史吞吐粗估，5090 六组合计约 28 分钟有效训练，5060 Ti 约 1 小时 48 分钟。各架构的 CUDA 实测吞吐和墙钟时间以本轮冒烟为准。
+
+```bash
+# 5060 Ti 仅验证显存时
+time run_arch llama "smoke_arch_5060ti_b${gpu[1]}_llama" --stop_iter 50 --eval_iters 2
+
+# 在选定的正式训练机上逐组测量
+for group in "${groups[@]}"; do
+    time run_arch "$group" "smoke_arch_b${gpu[1]}_${group}" --stop_iter 50 --eval_iters 2 || break
+done
+```
+
+### 正式训练与评测
+
+每组写入独立的 `runs/s10m_arch_*` 目录。中断后如已有 `ckpt_last.pt`，用相同组名、硬件覆盖和架构参数，加 `--resume` 继续该组。重新训练或重复冒烟时换新组名。
+
+```bash
+for group in "${groups[@]}"; do
+    time run_arch "$group" "s10m_arch_${group}" || break
+done
+```
+
+确认六组都完成 step 2290 后，再生成对比结果。
+
+```bash
+runs=(runs/s10m_arch_{gpt,rope,swiglu,rmsnorm,no_bias,llama})
+ckpts=()
+for run in "${runs[@]}"; do ckpts+=("$run/ckpt_last.pt"); done
+out=docs/results/architecture
+python src/plot_compare.py --runs "${runs[@]}" --skip_scaling --out "$out"
+python src/evaluate.py loss --ckpts "${ckpts[@]}" --out "$out/ckpt_eval.md"
+python src/eval_prompts.py --runs "${runs[@]}" --grid architecture --out "$out/samples.jsonl"
+```
+
+`results.md` 汇总最终加权与分语料 loss、困惑度、参数量、训练时间、吞吐及峰值显存。`ckpt_eval.md` 用固定验证窗口复评最终 checkpoint。生成脚本用固定提示词、temperature 0.8、top-k 50 和 seed 42。对照时记录 GPU、PyTorch/CUDA 版本、编译设置和 batch，按已训练 token 对齐，并报告每组相对 GPT 的 loss、吞吐和显存差值。复现多 seed 对比时，对六组分别用 `--seed 1337`、`--seed 2027` 和 `--seed 2028`，每次指定新的 run 名，再把 18 个最终 checkpoint 交给同一条复评命令。
+
 ---
 
 ## 复现命令

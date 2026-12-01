@@ -21,10 +21,13 @@
 | checkpoint | `runs/*/ckpt*.pt` | ❌ | 含 AdamW 状态，可续训 |
 | 冒烟/过拟合测试 run | `runs/smoke_*`、`runs/overfit_*` | ❌ | 随时可删、可重跑 |
 | 仅权重的发布包 | `release/`（含 `tiny-llm-weights.tar`） | ❌ | `src/export.py` 生成，已上传交大云盘 |
+| 架构消融复评包 | `tiny-llm-architecture-reeval.tar` 和对应 `.sha256` | ❌ | 网盘归档，含 18 组最终权重与固定验证数据，约 1 GB |
 | 云端训练结果的完整打包 | 根目录 `runs.tar.gz`（8.8GB） | ❌ | 从 5090 上拉回来的原始备份（含全部 checkpoint 和优化器状态），`runs/` 下的正式 run 就来自它。本机空间紧张时可以挪到移动硬盘；**删除之前**先确认 `runs/` 里每个正式 run 的 `ckpt_*.pt` 都在、能加载 |
 | 答辩 PPT | `docs/defense/slides/B03-答辩.pptx` | ❌ | `build_slides.py` 生成；模板 `模板.pptx` 进 git |
 
 ### 新机器上恢复工作环境
+
+只复现实验 F 的验证 loss 时，可直接使用网盘复评包提供的 checkpoint 和验证数据。用同版仓库代码，按[训练手册第 8 步](report/training_llama_ablation.md#8-从网盘复评三个-seed)解包并运行评估。
 
 1. 建环境：`conda env create -f environment.yml && conda activate tiny-llm && python src/check_env.py`（镜像配置见根 README 第 1 节）。没有 NVIDIA 显卡（Mac 等）把 `environment.yml` 换成 `environment-cpu.yml`。
 2. 数据：`python src/prepare.py --datasets smollm,tinystories --tokenizer bpe --vocab_size 8192 --shards all`（约 25 分钟），或者直接从旧机器拷 `data/processed/*.bin`。

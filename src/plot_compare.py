@@ -156,7 +156,7 @@ def results_markdown(final: dict[str, dict[str, float]]) -> str:
             f"| {s['minutes']:.1f} min | {s['tok_s'] / 1e3:.0f}k | {s['mem_gb']:.1f} GB "
             f"| {s['ckpt_mb']:.0f} / {s['weights_mb']:.0f} MB |")
     note = ("\n\nval 取 log.csv 最后一次评估（训练结束时）；困惑度 = exp(val 加权)；"
-            "训练时长只算训练步（云端 RTX 5090）；tok/s 去掉了前 10% 的步；"
+            "训练时长只算训练步；tok/s 去掉了前 10% 的日志记录；"
             "ckpt 文件含 AdamW 状态，约为仅权重大小的 3 倍。\n")
     return head + "\n".join(lines) + note
 
@@ -165,6 +165,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description="多 run 对比画图")
     p.add_argument("--runs", nargs="+", required=True)
     p.add_argument("--out", default="docs/figures/")
+    p.add_argument("--skip_scaling", action="store_true", help="同规模架构对比时跳过 scaling 图")
     args = p.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -177,7 +178,8 @@ def main() -> None:
     plot_gap(logs, str(out / "train_val_gap.png"))
 
     final = {Path(d).name: final_stats(d, logs[Path(d).name]) for d in args.runs}
-    plot_scaling(final, str(out / "scaling.png"))
+    if not args.skip_scaling:
+        plot_scaling(final, str(out / "scaling.png"))
     md = results_markdown(final)
     (out / "results.md").write_text(md, encoding="utf-8")
     print(md)

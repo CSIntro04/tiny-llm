@@ -143,12 +143,14 @@ python src/train.py --config configs/s100m.yaml --resume                       #
 
 ## 4. 下载训练好的模型（不想自己训练）
 
-checkpoint 不进 git。我们把三个正式模型导出成**仅权重**版本（去掉 AdamW 状态，只能生成、不能续训），共 701MB：
+checkpoint 不进 git。原版演示包包含三个正式模型的仅权重 checkpoint，共 701 MB，可用于生成和评估。续训需要另存的完整 checkpoint。
 
 - 交大云盘：<https://pan.sjtu.edu.cn/web/share/06331c94b063e87b7ef93d24f815a991> → 下载 `tiny-llm-weights.tar`
 - 在项目根目录解压：`tar xf tiny-llm-weights.tar -C runs/`，得到 `runs/{s10m,s50m,s100m}/ckpt_best.pt`
 
 自己训练完也可以这样导出：`python src/export.py --runs runs/s10m runs/s50m runs/s100m --out release/`。
+
+实验 F 的三 seed 复评包已上传网盘。下载 `tiny-llm-architecture-reeval.tar` 和 `tiny-llm-architecture-reeval.tar.sha256`，约 1 GB。包内含 18 组最终权重、固定验证数据、分词器和原始复评表。在同版仓库的干净副本中校验、解包并复评。[训练手册第 8 步](docs/report/training_llama_ablation.md#8-从网盘复评三个-seed)
 
 ## 5. 命令行生成
 
@@ -201,6 +203,7 @@ python app/app.py --preload all      # 备用：Gradio 版界面，功能相同�
 - **实验 C（字符级 vs BPE）**：不同分词器的 loss 不能直接比，要换成 bits-per-byte。相同 token 预算下 BPE 更好（SmolLM 1.367 vs 1.602 bpb）。
 - **实验 D（KV cache）**：只影响生成速度，不改变模型质量。s100m 在 233-token prompt 上约 1.67x（171 → 286 tok/s）；s10m 因 batch=1 固定开销基本持平（0.98x）。
 - **实验 E（训练设置）**：s10m 上 lr 2e-3 比 1e-3 好（3.094 → 2.975），5e-4 欠拟合（3.256）；只用 TinyStories 把 TinyStories val 从 1.849 降到 1.559，但失去 SmolLM 能力。本机对照与云端 s10m 只差 0.13%。
+- **实验 F（架构消融）**：s10m 各训练约 3 亿 token，三个 seed 的统一复评中，完整 Llama 式的加权验证 loss 比 GPT 平均低约 3.9%，比仅 RoPE 平均低约 0.35%。RoPE 是改善最大的单项改动。[实验结果与复现命令](docs/report/experiments.md#实验-fs10m-架构消融)
 
 完整结果、图表、样例和盲评见 [docs/report/experiments.md](docs/report/experiments.md)。模型结构和参数量见 [docs/report/model.md](docs/report/model.md)。
 

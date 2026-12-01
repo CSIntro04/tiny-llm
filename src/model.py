@@ -1,4 +1,4 @@
-"""手写 GPT 风格的 Decoder-only Transformer。
+"""手写 GPT / Llama 式 Decoder-only Transformer。
 
 结构：token embedding + 可学习位置编码 → L 个 Pre-LN Block（因果自注意力 + MLP）
       → 最后的 LayerNorm → lm_head（与 token embedding 共享权重）→ logits。
@@ -32,6 +32,9 @@ class GPTConfig:
     bias: bool = True  # Linear 和 LayerNorm 是否带 bias
     grad_ckpt: bool = False  # 梯度检查点（显存不够时开）
     manual_attn: bool = False  # True：手写注意力（教学/对比）；False：用 SDPA
+    rope: bool = False  # 用旋转位置编码替换可学习位置嵌入
+    swiglu: bool = False  # 用门控前馈替换 GELU 前馈
+    rmsnorm: bool = False  # 用均方根归一化替换 LayerNorm
 
 
 # 四档模型规模（词表、上下文长度用 GPTConfig 的默认值）
@@ -64,11 +67,38 @@ class CausalSelfAttention(nn.Module):
         mask = torch.tril(torch.ones(cfg.block_size, cfg.block_size, dtype=torch.bool))
         self.register_buffer("mask", mask.view(1, 1, cfg.block_size, cfg.block_size),
                              persistent=False)
+        self.rope = cfg.rope
+        if self.rope:
+            hs = cfg.n_embd // cfg.n_head
+            if hs % 2:
+                raise ValueError("RoPE 要求每个注意力头的维度为偶数")
+            inv_freq = 10_000.0 ** (-torch.arange(0, hs, 2, dtype=torch.float32) / hs)
+            angles = torch.arange(cfg.block_size, dtype=torch.float32)[:, None] * inv_freq
+            self.register_buffer("rope_cos", angles.cos(), persistent=False)
+            self.register_buffer("rope_sin", angles.sin(), persistent=False)
 
     def _split_heads(self, x: torch.Tensor) -> torch.Tensor:
         """(B, T, C) -> (B, nh, T, hs)：把 nh 移到前面，后面的矩阵乘法对每个头独立进行。"""
         B, T, C = x.shape
         return x.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)
+
+    @staticmethod
+    def _rotate(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
+        # (B, nh, T, hs) 的相邻维度两两旋转，(T, hs/2) 的角度沿 batch 和头广播。
+        even, odd = x[..., ::2], x[..., 1::2]
+        return torch.stack((even * cos - odd * sin, odd * cos + even * sin), dim=-1).flatten(-2)
+
+    def _project_qkv(
+        self, x: torch.Tensor, past_len: int,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        q, k, v = self.c_attn(x).split(self.n_embd, dim=-1)  # (B, T, 3C) -> 3 个 (B, T, C)
+        q, k, v = self._split_heads(q), self._split_heads(k), self._split_heads(v)
+        if self.rope:
+            positions = slice(past_len, past_len + x.size(1))
+            cos = self.rope_cos[positions].to(q.dtype)
+            sin = self.rope_sin[positions].to(q.dtype)
+            q, k = self._rotate(q, cos, sin), self._rotate(k, cos, sin)
+        return q, k, v
 
     def _attend(self, q: torch.Tensor, k: torch.Tensor, v: torch.Tensor,
                 past_len: int) -> torch.Tensor:
@@ -107,8 +137,7 @@ class CausalSelfAttention(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         B, T, C = x.shape
-        q, k, v = self.c_attn(x).split(C, dim=2)  # (B, T, 3C) -> 3 个 (B, T, C)
-        q, k, v = self._split_heads(q), self._split_heads(k), self._split_heads(v)
+        q, k, v = self._project_qkv(x, past_len=0)
         y = self._attend(q, k, v, past_len=0)
         # 合并多头：(B, nh, T, hs) -> (B, T, nh, hs) -> (B, T, C)
         # transpose 后内存不连续，view 之前必须 contiguous()
@@ -124,10 +153,9 @@ class CausalSelfAttention(nn.Module):
         训练仍然走 forward()，这个接口只用于推理。
         """
         B, T, C = x.shape
-        q, k, v = self.c_attn(x).split(C, dim=2)
-        q, k, v = self._split_heads(q), self._split_heads(k), self._split_heads(v)
-
         past_len = 0 if past_kv is None else past_kv[0].size(2)
+        # 只旋转新 Q/K，缓存里的 K 已经带有各自的位置。
+        q, k, v = self._project_qkv(x, past_len)
         if past_kv is not None:
             k_all = torch.cat([past_kv[0], k], dim=2)  # (B, nh, past+T, hs)
             v_all = torch.cat([past_kv[1], v], dim=2)
@@ -153,15 +181,46 @@ class MLP(nn.Module):
         return self.dropout(self.c_proj(self.gelu(self.c_fc(x))))
 
 
+class SwiGLU(nn.Module):
+    def __init__(self, cfg: GPTConfig) -> None:
+        super().__init__()
+        # 三张矩阵用约 8C/3 的中间宽度（向上取 64 的倍数），权重数接近原 MLP。
+        hidden = math.ceil((8 * cfg.n_embd / 3) / 64) * 64
+        self.c_gate = nn.Linear(cfg.n_embd, hidden, bias=cfg.bias)
+        self.c_up = nn.Linear(cfg.n_embd, hidden, bias=cfg.bias)
+        self.c_proj = nn.Linear(hidden, cfg.n_embd, bias=cfg.bias)
+        self.dropout = nn.Dropout(cfg.dropout)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # (B, T, C) -> 两个 (B, T, hidden)，门控相乘后投影回 C。
+        return self.dropout(self.c_proj(F.silu(self.c_gate(x)) * self.c_up(x)))
+
+
+class RMSNorm(nn.Module):
+    def __init__(self, dim: int, bias: bool) -> None:
+        super().__init__()
+        self.weight = nn.Parameter(torch.ones(dim))
+        # 单项消融保留平移参数，用相同的 bias 开关独立控制它。
+        self.bias = nn.Parameter(torch.zeros(dim)) if bias else None
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # 只按最后一维的均方根缩放，不减均值；统计量用 FP32 计算。
+        x_fp32 = x.float()
+        y = (x_fp32 * torch.rsqrt(x_fp32.square().mean(dim=-1, keepdim=True) + 1e-5)).to(x.dtype)
+        y = y * self.weight.to(x.dtype)
+        return y if self.bias is None else y + self.bias.to(x.dtype)
+
+
 class Block(nn.Module):
     """一个 Transformer 层（Pre-LN）：注意力负责位置间交换信息，MLP 负责每个位置上的非线性变换。"""
 
     def __init__(self, cfg: GPTConfig) -> None:
         super().__init__()
-        self.ln_1 = nn.LayerNorm(cfg.n_embd, bias=cfg.bias)
+        norm = RMSNorm if cfg.rmsnorm else nn.LayerNorm
+        self.ln_1 = norm(cfg.n_embd, bias=cfg.bias)
         self.attn = CausalSelfAttention(cfg)
-        self.ln_2 = nn.LayerNorm(cfg.n_embd, bias=cfg.bias)
-        self.mlp = MLP(cfg)
+        self.ln_2 = norm(cfg.n_embd, bias=cfg.bias)
+        self.mlp = SwiGLU(cfg) if cfg.swiglu else MLP(cfg)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # 残差连接：子层只学"增量"，梯度可沿 x 这条恒等路径直接传回浅层
@@ -186,10 +245,11 @@ class GPT(nn.Module):
         self.cfg = cfg
         self.wte = nn.Embedding(cfg.vocab_size, cfg.n_embd)  # token id -> 向量
         # 可学习的绝对位置编码：注意力本身不区分顺序，必须显式告诉模型"第几个位置"
-        self.wpe = nn.Embedding(cfg.block_size, cfg.n_embd)
+        self.wpe = None if cfg.rope else nn.Embedding(cfg.block_size, cfg.n_embd)
         self.drop = nn.Dropout(cfg.dropout)
         self.blocks = nn.ModuleList([Block(cfg) for _ in range(cfg.n_layer)])
-        self.ln_f = nn.LayerNorm(cfg.n_embd, bias=cfg.bias)
+        norm = RMSNorm if cfg.rmsnorm else nn.LayerNorm
+        self.ln_f = norm(cfg.n_embd, bias=cfg.bias)
         self.lm_head = nn.Linear(cfg.n_embd, cfg.vocab_size, bias=False)
         # 权重共享：输出层"向量 -> 每个 token 的打分"与输入"id -> 向量"用同一张表，省 V×C 个参数
         self.lm_head.weight = self.wte.weight
@@ -211,16 +271,20 @@ class GPT(nn.Module):
         elif isinstance(module, nn.Embedding):
             nn.init.normal_(module.weight, mean=0.0, std=0.02)
 
+    def _embed(self, idx: torch.Tensor, offset: int = 0) -> torch.Tensor:
+        x = self.wte(idx)  # (B, T, C)
+        if self.wpe is not None:
+            pos = torch.arange(offset, offset + idx.size(1), device=idx.device)
+            x = x + self.wpe(pos)  # (T, C) 沿 batch 广播
+        return self.drop(x)
+
     def forward(
         self, idx: torch.Tensor, targets: torch.Tensor | None = None
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
         """idx: (B, T) token id。有 targets 时返回 (logits (B,T,V), loss)；否则 (logits (B,1,V), None)。"""
         B, T = idx.shape
         assert T <= self.cfg.block_size, f"序列长度 {T} 超过 block_size {self.cfg.block_size}"
-        pos = torch.arange(T, device=idx.device)  # (T,)；按实际 T 取，不写死 block_size
-
-        # (B, T, C) + (T, C) 广播 -> (B, T, C)
-        x = self.drop(self.wte(idx) + self.wpe(pos))
+        x = self._embed(idx)
         for block in self.blocks:
             if self.cfg.grad_ckpt and self.training:
                 # 梯度检查点：前向不保存块内激活，反向时重算一遍，用计算换显存
@@ -257,10 +321,7 @@ class GPT(nn.Module):
         assert past_len + T <= self.cfg.block_size, (
             f"位置 {past_len + T} 超过 block_size {self.cfg.block_size}"
         )
-        pos = torch.arange(past_len, past_len + T, device=idx.device)  # (T,)
-
-        # (B, T, C) + (T, C) 广播 -> (B, T, C)
-        x = self.drop(self.wte(idx) + self.wpe(pos))
+        x = self._embed(idx, past_len)
         new_caches: list[tuple[torch.Tensor, torch.Tensor]] = []
         for block, past_kv in zip(self.blocks, caches):
             x, present = block.forward_cached(x, past_kv)
@@ -275,7 +336,9 @@ class GPT(nn.Module):
         non_embedding=True 时减去 wte 和 wpe。"""
         n = sum(p.numel() for p in self.parameters())
         if non_embedding:
-            n -= self.wte.weight.numel() + self.wpe.weight.numel()
+            n -= self.wte.weight.numel()
+            if self.wpe is not None:
+                n -= self.wpe.weight.numel()
         return n
 
     def configure_optimizers(

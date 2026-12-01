@@ -69,6 +69,14 @@ def test_configs_consistent() -> None:
     assert strip[0] == strip[1] == strip[2]
 
 
+def test_arch_baseline_matches_s10m() -> None:
+    baseline = load_config(str(ROOT / "configs/s10m.yaml"), [])
+    arch = load_config(str(ROOT / "configs/s10m_arch.yaml"), ["--name", baseline["name"]])
+    for flag in ("rope", "swiglu", "rmsnorm"):
+        assert arch["model"].pop(flag) is False
+    assert arch == baseline
+
+
 def _tiny_setup(tmp_path: Path) -> dict:
     """临时目录里造一份随机小数据 + 一个很小的配置（CPU 上几秒跑完）。"""
     data = tmp_path / "data"
@@ -105,9 +113,12 @@ def test_refuse_existing_run(tmp_path: Path, cpu_only: None) -> None:
         train(copy.deepcopy(cfg))
 
 
-def test_resume_matches_uninterrupted(tmp_path: Path, cpu_only: None) -> None:
+@pytest.mark.parametrize("llama", [False, True])
+def test_resume_matches_uninterrupted(tmp_path: Path, cpu_only: None, llama: bool) -> None:
     """跑 10 步 vs 跑到第 5 步存档、再续训到 10 步：最终 loss 应一致。"""
     cfg = _tiny_setup(tmp_path)
+    if llama:
+        cfg["model"].update(rope=True, swiglu=True, rmsnorm=True, bias=False)
     full = train(copy.deepcopy(cfg))
 
     cfg_b = copy.deepcopy(cfg)
