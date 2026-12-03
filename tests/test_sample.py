@@ -11,8 +11,10 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+import sample  # noqa: E402
 from model import GPT, MODEL_PRESETS, GPTConfig  # noqa: E402
-from sample import generate, sample_next  # noqa: E402
+from sample import generate, generate_stream, sample_next  # noqa: E402
+from tokenizer import CharTokenizer  # noqa: E402
 
 V = 512
 
@@ -74,6 +76,17 @@ def test_stops_at_eot(model: GPT) -> None:
     first = int(generate(model, idx, 1, temperature=0)[0, -1])  # greedy 的第一个 token 当作 eot
     out = generate(model, idx, 50, temperature=0, eot_id=first)
     assert out.shape == (1, 5)
+
+
+def test_stream_counts_sampled_tokens_excluding_eot(model: GPT, monkeypatch) -> None:
+    tok = CharTokenizer(["a"])
+    token = tok.encode("a")[0]
+    ids = iter([token, token, tok.eot_id])
+    monkeypatch.setattr(sample, "sample_next", lambda *_: torch.tensor([[next(ids)]]))
+    counts: list[int] = []
+    chunks = generate_stream(model, tok, "a", max_new_tokens=5, on_token_count=counts.append)
+    assert "".join(chunks) == "aa"
+    assert counts == [2]
 
 
 @pytest.mark.parametrize("t0", [1, 8])

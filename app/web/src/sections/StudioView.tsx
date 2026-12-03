@@ -16,7 +16,7 @@ import {
 } from "lucide-react"
 
 import { api, type Checkpoints, type ModelStats as Stats, type SamplingParams } from "@/lib/api"
-import { getModelBadge } from "@/lib/meta"
+import { getModelBadge, modelLabel } from "@/lib/meta"
 import { runInto } from "@/lib/run"
 import { EMPTY_OUTPUT, type Output } from "@/components/OutputCard"
 import { PixelLoader } from "@/components/PixelLoader"
@@ -55,7 +55,7 @@ const HERO_SPECS: [string, string, string][] = [
 function formatCkptLabel(path: string): { name: string; file: string } {
   const parts = path.split("/")
   if (parts.length >= 3 && parts[0] === "runs") {
-    return { name: parts[1], file: parts.slice(2).join("/") }
+    return { name: modelLabel(parts[1]), file: parts.slice(2).join("/") }
   }
   return { name: path, file: "" }
 }
@@ -132,8 +132,10 @@ export function StudioView({
 
   useEffect(() => {
     if (!ckpt) return
+    let ignore = false
     setStats(null)
-    api.model(ckpt).then(setStats).catch(console.error)
+    api.model(ckpt).then((data) => { if (!ignore) setStats(data) }).catch(console.error)
+    return () => { ignore = true }
   }, [ckpt])
 
   const started = out.running || out.chunks.length > 0 || out.done || out.error
@@ -209,7 +211,7 @@ export function StudioView({
     setCkpt(validCkpt)
     setPrompt(rec.prompt)
     // 恢复实际生效的随机种子（rec.seed），以便再次生成可精确复现同一段输出
-    setParams({ ...rec.params, seed: rec.seed })
+    setParams({ ...DEFAULT_PARAMS, ...rec.params, seed: rec.seed })
     const doneObj = { seed: rec.seed, n_tokens: rec.nTokens, seconds: rec.seconds, tok_s: rec.tokS }
     lastSavedDone.current = doneObj
     setOut({

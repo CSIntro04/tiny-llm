@@ -44,6 +44,11 @@ export function getModelBadge(name: string): ModelBadge {
   return DEFAULT_BADGE
 }
 
+export function modelLabel(run: string): string {
+  const arch = run.includes("_arch_llama_") ? "Llama 式" : run.includes("_arch_gpt_") ? "GPT" : null
+  return arch ? `${arch} · ${run.startsWith("s100m_") ? "100M" : "10M"}` : run
+}
+
 export type FigureMeta = { title: string; subtitle: string }
 
 const FIGURE_META: Record<string, FigureMeta> = {

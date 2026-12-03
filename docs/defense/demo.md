@@ -35,7 +35,7 @@
    ```
 
 4. 在 Windows 的浏览器打开 `http://127.0.0.1:7860`（WSL2 会自动转发端口）。浏览器缩放 125%。
-5. **热身**：打开「三模型对比」点一次生成（第一次调用有 CUDA 初始化开销），确认三栏都流式输出。切到「实验数据」，确认三个主线标签中的图表都能加载。
+5. **热身**：打开「生成对比 → 模型规模」点一次生成（第一次调用有 CUDA 初始化开销），确认三组都流式输出。切到「实验数据」，确认三个主线标签中的图表都能加载。
 6. 再开一个终端标签页，`cd ~/Codes/tiny-llm && conda activate tiny-llm`，留着给兜底命令用；VS Code 打开 `src/model.py` 并跳到 `CausalSelfAttention.forward`，留着讲代码。
 
 ## 三、演示脚本（2 分钟）
@@ -44,7 +44,7 @@
 
 ### 第 1 步：三模型对比（约 40 秒）
 
-"三模型对比"页，默认参数（max_new_tokens 200，T=0.8，top-k 50，top-p 1.0，seed 42）。
+打开「生成对比 → 模型规模」，使用默认参数（max_new_tokens 200，T=0.8，top-k 50，top-p 1.0，seed 42）。
 
 1. prompt：`Once upon a time` → 生成（三个模型共约 4 秒）。
 
@@ -109,4 +109,5 @@ python src/sample.py --run runs/s100m --prompt "Photosynthesis is the process" -
 - **"看训练中途的模型"**：单模型页的 checkpoint 下拉框选 `runs/s100m/ckpt_tok100M.pt`，对比最终模型（见 [samples_progress.md](../results/samples_progress.md)）。
 - **"讲一下代码"**：VS Code 里的 `src/model.py` 的 `CausalSelfAttention.forward`，讲稿见 [qa.md](qa.md) 第三节。
 - **现场输出和预期不一样（或者有人问"PPT 上的样例怎么和现场不同"）**：先说明"这是 KV cache 带来的浮点误差，不是模型或代码出错"，再讲三句：① 开不开 cache 在数学上完全等价，CPU fp32 的测试里逐 token 一致；② GPU 上用 bf16，只有约 3 位有效数字，整段前向和增量计算的累加顺序不同，logits 会差一点点；③ 固定 seed 时，某一步两个候选词的概率如果非常接近，这点差异就可能让抽样落到另一个词，之后每一步的输入都变了，后文整段分叉。可以指着分叉点说"前面逐字相同，从这里开始走了另一条同样合理的路"。追问可接 [qa.md](qa.md) 里的"有 cache 和没 cache 的输出为什么可能不一样？"。
-- **"生成速度 / KV cache"**：命令行默认走 cache；对比旧实现时加 `--no_cache`。要现场测速用 `python src/bench_kv_cache.py --run runs/s100m --prompt_tokens 250 --max_new_tokens 200`。
+- **「Llama 式续写」**：在「手稿创作」选择 Llama 式 10M 或 100M，或到「生成对比 → 模型架构」用同一个提示词对比同规模 GPT 与 Llama 式。
+- **「生成速度 / KV Cache」**：到「生成对比 → KV Cache」选择 checkpoint，点「开始对比」，翻阅两组续写并比较耗时和 tok/s。需要预热后重复测速时用 `python src/bench_kv_cache.py --run runs/s100m --prompt_tokens 250 --max_new_tokens 200`。

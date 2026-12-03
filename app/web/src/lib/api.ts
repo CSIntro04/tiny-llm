@@ -18,6 +18,7 @@ export type ModelStats = {
 }
 
 export type CompareModel = { run: string; ckpt: string; missing: boolean; params: number | null }
+export type ModelGroup = "scale" | "s10m" | "s100m"
 export type ResultTable = { title: string; markdown: string }
 
 export type SamplingParams = {
@@ -26,6 +27,7 @@ export type SamplingParams = {
   top_k: number // 0 = 不限
   top_p: number // 1.0 = 不限
   seed: number // -1 = 随机
+  use_cache: boolean
 }
 
 export type GenDone = { seed: number; n_tokens: number; seconds: number; tok_s: number }
@@ -39,7 +41,7 @@ async function getJSON<T>(url: string): Promise<T> {
 export const api = {
   checkpoints: () => getJSON<Checkpoints>("/api/checkpoints"),
   model: (ckpt: string) => getJSON<ModelStats>(`/api/model?ckpt=${encodeURIComponent(ckpt)}`),
-  compareModels: () => getJSON<CompareModel[]>("/api/compare-models"),
+  compareModels: (group: ModelGroup) => getJSON<CompareModel[]>(`/api/compare-models?group=${group}`),
   runs: () => getJSON<string[]>("/api/runs"),
   figures: () => getJSON<string[]>("/api/figures"),
   results: () => getJSON<ResultTable[]>("/api/results"),

@@ -8,10 +8,7 @@
 | [s10m / s100m 架构消融](#架构消融) | 完整 Llama 式相对同档 GPT 的加权验证 loss 分别降低约 3.9% 和 1.46%。 |
 | [KV Cache 推理加速](#kv-cache) | 在 RTX 5060 Laptop GPU 上，233-token prompt 下 s100m 加速 1.67×，s10m 为 0.98×。 |
 
-![界面截图](docs/figures/app_compare.png)
-
-<!-- 截图说明：运行 python app/server.py --preload all，在“02 三模型对比”区块输入 Once upon a time、默认参数点生成，
-     截整页保存为 docs/figures/app_compare.png；再在“01 单模型生成”区块截一张存为 docs/figures/app_single.png -->
+![Llama 式 100M 在本机 CPU 上的 KV Cache 开关对比](docs/figures/app_compare.png)
 
 同一个 prompt、同样的采样参数（T=0.8，top-k=50，seed=42）下三个模型的续写：
 
@@ -181,14 +178,16 @@ python src/sample.py --run runs/repro_debug --prompt "Once upon a time" --max_ne
 python app/server.py                 # 网页界面，浏览器打开 http://127.0.0.1:7860
 python app/server.py --preload all   # 启动时就加载三个正式模型（答辩演示用），约 0.74GB 显存
 python app/server.py --port 8000     # 换端口
-python app/app.py --preload all      # 备用：Gradio 版界面，功能相同（没有流式输出）
+python app/app.py --preload all      # 备用：Gradio 版界面
 ```
 
 架构：`app/server.py`（FastAPI 后端，生成复用 `src/sample.py`）+ `app/web/`（React + shadcn/ui 前端）。生成结果通过 SSE 流式返回，文字逐 token 出现；同一 seed 下与 `src/sample.py` 命令行的结果完全一致。
 
-- **手稿创作**支持选择 checkpoint、调整采样参数和停止生成。
-- **三模型对比**用同一个 prompt、同一组采样参数和同一 seed，依次流式展示三个规模的续写。
+- **手稿创作**支持选择 checkpoint、调整采样参数、开关 KV Cache 和停止生成。实验 F、G 各组最终权重放在原 run 的 `runs/<run>/ckpt_last.pt` 后，对应的 GPT 与 Llama 式 10M、100M 模型会出现在下拉框。
+- **生成对比**用同一个 prompt、同一组采样参数和同一 seed，依次展示续写。选择「模型规模」比较三个规模，选择「模型架构」比较同规模的 GPT 与 Llama 式，选择「KV Cache」查看同一个模型开关缓存时的输出、耗时和吞吐。
 - **实验数据**下可切换模型规模、架构消融、KV Cache、对比图画廊和完整结果表。只看实验数据可用 `python app/server.py --preload none`，无需下载权重。
+
+![手稿创作中的 Llama 式 100M 续写与 KV Cache 开关](docs/figures/app_single.png)
 
 运行界面只需要 `tiny-llm` 环境：前端构建产物 `app/web/dist/` 已提交，`node_modules/` 不提交。修改前端需要 Node.js + pnpm（`conda env create -f app/web/environment.yml`），步骤见 `app/web/README.md`。
 

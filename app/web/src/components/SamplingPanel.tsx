@@ -12,7 +12,7 @@ import { Slider } from "@/components/ui/slider"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
-export const DEFAULT_PARAMS: SamplingParams = { max_new_tokens: 200, temperature: 0.8, top_k: 50, top_p: 1.0, seed: 42 }
+export const DEFAULT_PARAMS: SamplingParams = { max_new_tokens: 200, temperature: 0.8, top_k: 50, top_p: 1.0, seed: 42, use_cache: true }
 
 type Preset = "greedy" | "safe" | "default" | "creative"
 const PRESETS: Record<Preset, { label: string; title: string; v: Pick<SamplingParams, "temperature" | "top_k" | "top_p"> }> = {
@@ -74,10 +74,12 @@ export function SamplingPanel({
   value,
   onChange,
   compact = false,
+  showCache = true,
 }: {
   value: SamplingParams
   onChange: (v: SamplingParams) => void
   compact?: boolean
+  showCache?: boolean
 }) {
   const set = (patch: Partial<SamplingParams>) => onChange({ ...value, ...patch })
   const current = (Object.keys(PRESETS) as Preset[]).find((k) => {
@@ -152,6 +154,13 @@ export function SamplingPanel({
             </Tooltip>
           </div>
         </div>
+        {showCache && (
+          <label className="text-ink-2 flex cursor-pointer items-center justify-between gap-3 text-[13px] font-medium">
+            KV Cache
+            <input type="checkbox" className="accent-brand size-4" checked={value.use_cache}
+              onChange={(e) => set({ use_cache: e.target.checked })} />
+          </label>
+        )}
       </div>
     </div>
   )
