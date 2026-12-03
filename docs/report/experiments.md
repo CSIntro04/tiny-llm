@@ -1,22 +1,28 @@
 # 对比实验结果
 
-实验计划见 [06-experiments.md](../design/06-experiments.md)。本文件记录实际结果。所有数字和图都可以用文末命令重新生成。
+实验计划见 [06-experiments.md](../design/06-experiments.md)。不同设备上的测速会受硬件、精度和运行条件影响。
+
+| 主线 | 观察到的结果 |
+|---|---|
+| [模型规模](#实验-a模型规模) | 三次正式训练的最终加权验证 loss 为 3.098 → 2.543 → 2.409。 |
+| [架构消融](#架构消融对照) | 固定窗口复评中，完整 Llama 式相对同档 GPT 在 s10m 三 seed 平均降低约 3.9%，在 s100m 的 seed `1337` 降低 1.46%。 |
+| [KV Cache](#实验-dkv-cache-生成加速) | RTX 5060 Laptop GPU 上，233-token prompt 下 s100m 为 1.67×，s10m 为 0.98×。 |
 
 | 实验 | 变量 | 状态 |
 |---|---|---|
 | A | 模型规模 0.01B / 0.05B / 0.1B | ✅（含五人盲评） |
 | B | 采样参数（temperature × top-k，greedy，top-p） | ✅ |
 | C | 分词方式（字符级 vs BPE） | ✅ |
-| D | KV cache 生成加速（扩展） | ✅ |
+| D | KV Cache 生成加速 | ✅ |
 | E | 训练设置（lr ×0.5 / ×2、只用 TinyStories） | ✅ |
+| F | s10m 架构消融 | ✅（六组，三 seed） |
+| G | s100m 架构消融 | ✅（四组，seed `1337`） |
 
-**总结论**
+**其他对照结果**
 
-1. **规模**：参数越多 val loss 越低，但收益递减（3.098 → 2.543 → 2.409）；相同已训练 token 数下大模型也更低。写简单故事 0.05B 已经接近上限，说明文到 0.1B 还在进步，但事实仍然经常是编的。
-2. **采样**：greedy / 低温度会整句复读，T=1.5 会编出不存在的词；top-k=50 能在高温下兜底。推荐 T=0.7–0.8 + top-k=50。
-3. **分词**：不同分词器的 loss 不能直接比，换算成 bits-per-byte 后，相同 token 预算下 BPE 明显优于字符级（SmolLM 1.367 vs 1.602）。
-4. **KV cache**：只影响生成速度，不改变模型质量。s100m 在 233-token prompt 上从约 171 提升到约 286 tok/s（约 1.67x）；s10m 因 batch=1 时每步固定开销占主导，基本持平。GPU bf16 下 cache 和 no-cache 可能有极小数值差。
-5. **训练设置**：s10m 上 lr 2e-3 比 1e-3 好（3.094 → 2.975），5e-4 欠拟合（3.256）；只用 TinyStories 把 TinyStories val 从 1.849 降到 1.559，但失去 SmolLM 能力。本机对照与云端 s10m 只差 0.13%。
+- **采样**：greedy / 低温度会整句复读，T=1.5 会编出不存在的词；top-k=50 能在高温下兜底。推荐 T=0.7–0.8 + top-k=50。
+- **分词**：用 bits-per-byte 衡量时，相同 token 预算下 BPE 在 SmolLM 上为 1.367，字符级为 1.602。
+- **训练设置**：s10m 上 lr 2e-3 的加权验证 loss 为 2.975，原学习率为 3.094，5e-4 为 3.256。只用 TinyStories 时，TinyStories 验证 loss 从 1.849 降到 1.559，SmolLM 验证 loss 上升。
 
 ---
 
@@ -231,7 +237,25 @@
 
 ---
 
-## 实验 D（扩展）：KV cache 生成加速
+## 实验 D：KV Cache 生成加速
+
+### 生成流程
+
+开启缓存后，模型保留每层历史 token 的键（K）和值（V）。当前 token 的查询（Q）仍与窗口内全部 K/V 做注意力，这样可省掉每一步对历史 token 的重复前向。
+
+~~~mermaid
+flowchart LR
+    A["Prefill：处理当前 prompt 窗口，保存各层 K/V"] --> B["采样得到新 token"]
+    B --> C{"缓存已达 512 token？"}
+    C -- 否 --> D["Decode：只前向新 token，追加各层 K/V"]
+    C -- 是 --> E["重建：用最后 512 token 重新 prefill"]
+    D --> B
+    E --> B
+~~~
+
+`src/sample.py` 的 `_cached_logits` 决定何时重建；`src/model.py` 的 `forward_cached` 保存各层 K/V。单层每个 K 或 V 张量的形状为 `(B, n_head, T, head_size)`。缓存张量本身约占 `2 × 层数 × B × T × 隐藏维度 × 每元素字节数`，BF16 每元素 2 字节。当前实现通过 `torch.cat` 追加，也会产生拷贝和临时分配。
+
+窗口滑动时，绝对位置编码需要从新窗口起点重新编号。当前实现对绝对位置编码和 RoPE 变体都走重建分支，因此三个未触窗的测速用例无法量化重建后的吞吐。
 
 ### 设置
 
@@ -255,10 +279,11 @@
 
 ### 结论
 
-1. **KV cache 不改变模型质量，只减少重复计算。** 上下文越长，收益越明显：s100m 在 233-token prompt 上约 1.67x；短 prompt 只有 1.14x。
-2. **s10m 基本持平。** batch=1 时每一步都有固定的 Python/内核启动开销，小模型本身计算量小，cache 省下的计算被额外拼接 cache 的开销抵消，实测在 0.9–1.0x 之间波动。
-3. **超过 `block_size` 后加速会消失。** 本项目用可学习绝对位置编码，窗口滑动时必须重建 cache，不能直接丢掉最旧的 K/V；这是位置编码方式带来的限制，换 RoPE 后可以再优化。
-4. **数值差异不是逻辑错误。** CPU fp32 下 `pytest tests/` 里 cache / no-cache 逐 token 一致；GPU bf16 下计算顺序不同，greedy 在 logits 很接近时偶发分叉，所以历史样例对比（`demo_check`、`eval_prompts`）默认关闭 cache。
+1. **同一 s100m checkpoint 的收益随实测 prompt 改变。** 4 token 时为 1.14×，233 token 时为 1.67×。
+2. **s10m 在实测条件下基本持平。** batch=1 时，Python 调度、内核启动和拼接缓存的开销可能抵消小模型省下的计算。
+3. **两条计算路径复用同一组权重。** CPU FP32 的测试覆盖逐 token 一致性。GPU BF16 下，计算顺序不同可能改变非常接近的 logits 的排序，表中的短 prompt 因此出现 greedy 续写分叉。历史样例的复现比较使用无缓存路径。
+
+从项目根目录运行[实验 D 的三条测速命令](#复现命令)。脚本输出实际编码后的 prompt 长度、开关缓存各自的吞吐和加速比。目标 250 token 的 prompt 在原实测中编码为 233 token。
 ## 实验 E：训练设置对比（学习率 / 数据配比）
 
 ### 设置
@@ -310,6 +335,163 @@ AdamW β=(0.9, 0.95)、weight decay 0.1、grad clip 1.0、seed 1337、bf16。
    `s10m_tts` 的墙钟 329.5 分钟包含约 5 小时电脑休眠，不是训练变慢。
 6. **局限**：每组只有一个 seed，lr ×2 的 0.119 优势还需要重复实验确认；
    结论只适用于 s10m、300M token、这套 warmup/cosine 设置，不能直接外推到 s50m/s100m。
+
+## 架构消融对照
+
+| 组别 | 相对 GPT 的架构改动 | s10m | s100m |
+|---|---|---|---|
+| GPT | 学习型绝对位置编码、GELU MLP、LayerNorm、保留偏置 | 3 seed | seed `1337` |
+| 仅 RoPE | 对每个注意力头的 Q、K 做位置旋转，替代绝对位置向量 | 3 seed | seed `1337` |
+| 仅 SwiGLU | 将 GELU MLP 换成带门控的前馈层 | 3 seed | seed `1337` |
+| 仅 RMSNorm | 按均方根归一化，单项组保留原平移参数 | 3 seed | — |
+| 仅去偏置 | 关闭线性层与归一化偏置 | 3 seed | — |
+| 完整 Llama 式 | 同时启用 RoPE、SwiGLU、RMSNorm，关闭偏置 | 3 seed | seed `1337` |
+
+每档内部以同 seed 的 GPT 为基准，差值为「变体加权验证 loss − GPT 加权验证 loss」。最终 checkpoint 复评在每种语料的相同 819,200 个验证 token 上完成，按训练数据混合比例计算加权 loss，负值表示改善。实验 A 的最终训练日志与 F/G 的固定窗口复评对应不同读数。s10m 约训练 3 亿 token，s100m 约训练 15 亿 token，且学习率调度不同，因此跨档差值同时包含这些训练条件的影响。复现配置与命令见两档手册。[s10m 训练与三 seed 复评](training_llama_ablation.md) · [s100m 训练与固定窗口复评](training_s100m_architecture.md)
+
+## 实验 F：s10m 架构消融
+
+每次训练 2,290 步、300,154,880 token。六种架构各跑 seed 1337、2027 和 2028，训练配方沿用 RTX 5090 的 batch、BF16、数据、分词器和学习率计划。四个单项组各自和同 seed 的 GPT 比较，完整 Llama 式组验证组合效果。参数表见[模型说明](model.md#s10m-架构变体)。
+
+### 正式结果
+
+服务器实验 `20261130_234100` 的六组均以 `128 × 2` 完成。下表取各组训练日志 step 2290 的验证 loss，差值为该组减去 GPT。性能指标和分语料结果见 [结果表](../results/architecture_20261130_234100/results.md) 和 [验证曲线](../results/architecture_20261130_234100/val_overlay_tokens.png)。
+
+| 组别 | 最终加权验证 loss | 相对 GPT |
+|---|---:|---:|
+| GPT | 3.0966 | — |
+| RoPE | 2.9813 | −0.1153 |
+| SwiGLU | 3.0204 | −0.0762 |
+| RMSNorm | 3.0990 | +0.0024 |
+| 去偏置 | 3.1121 | +0.0154 |
+| 完整 Llama 式 | **2.9755** | **−0.1211** |
+
+完整 Llama 式将加权 loss 降低约 3.9%，困惑度从 22.12 降至 19.60。在四个单项组中，RoPE 的降幅最大。完整组比 RoPE 单项再低约 0.0059，三 seed 复评见下文。完整组的训练吞吐约 118.0 万 token/s，GPT 约 118.9 万 token/s（−0.7%）。CUDA 峰值已分配显存从 9.10 GB 增至 9.96 GB（+0.85 GB）。这些数字来自同一训练预算和 seed 1337。
+
+### 最终 checkpoint 复评
+
+六组 `ckpt_last.pt` 在固定验证窗口上重新评估，每种语料各评估约 0.82M token。加权 loss 的六组排名与训练日志一致。完整 Llama 式在两种语料上都最低，加权 loss 比 GPT 低 0.122（约 4.0%），比 RoPE 低 0.006。全部六组见[复评表](../results/architecture_20261130_234100/ckpt_eval.md)。
+
+| 组别 | 加权验证 loss | SmolLM | TinyStories |
+|---|---:|---:|---:|
+| GPT | 3.080 | 3.607 | 1.836 |
+| RoPE | 2.964 | 3.475 | 1.754 |
+| 完整 Llama 式 | **2.958** | **3.471** | **1.743** |
+
+### 三个 seed 的统一复评
+
+统一复评 18 个 `ckpt_last.pt`，每种语料各用约 0.82M 个固定验证 token。下表按同 seed 计算加权 loss 差值，负值表示该组更低，数值基于复评表显示的三位小数。[18 组复评原表](../results/architecture_3seeds_20261201_125540/ckpt_eval.md) · [复评包下载与复现步骤](training_llama_ablation.md#8-从网盘复评三个-seed)
+
+| 组别 | 对照组 | seed 1337 | seed 2027 | seed 2028 | 平均差值 |
+|---|---|---:|---:|---:|---:|
+| 完整 Llama 式 | GPT | −0.122 | −0.120 | −0.120 | **−0.1207** |
+| RoPE | GPT | −0.116 | −0.105 | −0.110 | −0.1103 |
+| SwiGLU | GPT | −0.077 | −0.068 | −0.075 | −0.0733 |
+| RMSNorm | GPT | +0.003 | +0.001 | −0.001 | +0.0010 |
+| 去偏置 | GPT | +0.016 | +0.014 | −0.009 | +0.0070 |
+| 完整 Llama 式 | RoPE | −0.006 | −0.015 | −0.010 | −0.0103 |
+
+![各架构相对同 seed GPT 的加权验证 loss 差值](../results/architecture_3seeds_20261201_125540/paired_val_delta.png)
+
+完整 Llama 式相对 GPT 的加权 loss 平均降低约 **3.9%**，相对仅 RoPE 平均降低约 **0.35%**。两种语料在三个 seed 上都支持这一排序。四个单项里，RoPE 改善最大，SwiGLU 也在三个 seed、两种语料上都有改善。RMSNorm 和去偏置的加权差值随 seed 改变方向。结论限于 s10m、约 300M token 和这套训练配方。
+
+本地核对了 14 个 run 的配置和最终训练日志，均完成 step 2290、300,154,880 token。RoPE 和完整 Llama 式的 seed 2027、2028 来自服务器统一复评表及对应的两份原始复评输出。
+
+### 生成样本
+
+每组用相同的 5 个故事提示词和 5 个说明文提示词续写，共 60 条。完整 Llama 式的说明文平均 distinct-2（不同二元组的占比）为 0.774，GPT 和 RoPE 分别为 0.637 和 0.604。三组对 `Photosynthesis is the process` 的续写都有重复和主题偏移。故事组中，GPT 在 `Lily wanted to` 后转写 Timmy，完整 Llama 式保留了 Lily，但把对话角色从 Ben 换成了 Tom。这批样本只覆盖一个采样 seed，distinct-2 反映重复程度，生成质量仍需更大样本的人工评估。见[生成样本](../results/architecture_20261130_234100/samples.md)和[原始 JSONL](../results/architecture_20261130_234100/samples.jsonl)。
+
+### 开跑前
+
+在 Linux 或 WSL2 的 Bash 中，从项目根目录运行。激活 `tiny-llm` 环境，运行 `python src/check_env.py`，确认四个 `data/processed/{smollm,tinystories}_{train,val}.bin` 和原版对应的 `meta.json`、`tokenizer.json` 都在。如果缺数据，优先从已有训练机复制同一份，或按 [README 的数据准备流程](../../README.md#2-数据)恢复。
+
+在同一个 Bash 会话里定义以下函数。5090 用 `128 × 2`，5060 Ti 8GB 先用 `64 × 4`。若任何一组显存不足，把该机器上所有正式组统一改成 `32 × 8`。若在原生 Windows 环境运行，六组统一加 `--compile false`。
+
+```bash
+gpu=(--batch_size 128 --grad_accum 2)       # RTX 5090
+# gpu=(--batch_size 64 --grad_accum 4)      # RTX 5060 Ti 8GB
+# gpu=(--batch_size 32 --grad_accum 8)      # 5060 Ti 显存不足时
+groups=(gpt rope swiglu rmsnorm no_bias llama)
+
+run_arch() {
+    local variant="$1" name="$2"
+    local -a arch=()
+    shift 2
+    case "$variant" in
+        gpt) ;;
+        rope|swiglu|rmsnorm) arch=("--$variant" true) ;;
+        no_bias) arch=(--bias false) ;;
+        llama) arch=(--rope true --swiglu true --rmsnorm true --bias false) ;;
+        *) return 2 ;;
+    esac
+    python src/train.py --config configs/s10m_arch.yaml --name "$name" "${gpu[@]}" "${arch[@]}" "$@"
+}
+```
+
+### 50 步冒烟
+
+在 5060 Ti 上用完整组核验显存。在哪张卡上正式训练，就先在那张卡上测六组。用 `--stop_iter 50` 保留正式学习率计划，用最后三条训练日志的平均 tok/s 估时（每组训练秒数约为 300,154,880 除以该组 tok/s）。`time` 给出包含编译、评估和存档的 50 步墙钟时间，显存看日志的 `mem_gb`。项目规则要求预计超过 10 分钟的训练先确认。
+
+以原版的历史吞吐粗估，5090 六组合计约 28 分钟有效训练，5060 Ti 约 1 小时 48 分钟。各架构的 CUDA 实测吞吐和墙钟时间以本轮冒烟为准。
+
+```bash
+# 5060 Ti 仅验证显存时
+time run_arch llama "smoke_arch_5060ti_b${gpu[1]}_llama" --stop_iter 50 --eval_iters 2
+
+# 在选定的正式训练机上逐组测量
+for group in "${groups[@]}"; do
+    time run_arch "$group" "smoke_arch_b${gpu[1]}_${group}" --stop_iter 50 --eval_iters 2 || break
+done
+```
+
+### 正式训练与评测
+
+每组写入独立的 `runs/s10m_arch_*` 目录。中断后如已有 `ckpt_last.pt`，用相同组名、硬件覆盖和架构参数，加 `--resume` 继续该组。重新训练或重复冒烟时换新组名。
+
+```bash
+for group in "${groups[@]}"; do
+    time run_arch "$group" "s10m_arch_${group}" || break
+done
+```
+
+确认六组都完成 step 2290 后，再生成对比结果。
+
+```bash
+runs=(runs/s10m_arch_{gpt,rope,swiglu,rmsnorm,no_bias,llama})
+ckpts=()
+for run in "${runs[@]}"; do ckpts+=("$run/ckpt_last.pt"); done
+out=docs/results/architecture
+python src/plot_compare.py --runs "${runs[@]}" --skip_scaling --out "$out"
+python src/evaluate.py loss --ckpts "${ckpts[@]}" --out "$out/ckpt_eval.md"
+python src/eval_prompts.py --runs "${runs[@]}" --grid architecture --out "$out/samples.jsonl"
+```
+
+`results.md` 汇总最终加权与分语料 loss、困惑度、参数量、训练时间、吞吐及峰值显存。`ckpt_eval.md` 用固定验证窗口复评最终 checkpoint。生成脚本用固定提示词、temperature 0.8、top-k 50 和 seed 42。对照时记录 GPU、PyTorch/CUDA 版本、编译设置和 batch，按已训练 token 对齐，并报告每组相对 GPT 的 loss、吞吐和显存差值。复现多 seed 对比时，对六组分别用 `--seed 1337`、`--seed 2027` 和 `--seed 2028`，每次指定新的 run 名，再把 18 个最终 checkpoint 交给同一条复评命令。
+
+---
+
+## 实验 G：s100m 架构消融
+
+原版 GPT、仅 RoPE、仅 SwiGLU 和完整 Llama 式四组均在同一台 RTX 5090 上从头训练。统一使用 seed `1337`、相同 BPE-8192 数据及自然混合比例、上下文 512、BF16、`torch.compile`、micro-batch 64 和梯度累积 4。每组训练 11,450 步，共 1,500,774,400 token。完整 Llama 式启用 RoPE、SwiGLU、RMSNorm 并移除 bias。[训练与复评手册](training_s100m_architecture.md)
+
+### 固定窗口复评
+
+对每组的 `ckpt_last.pt` 计算验证 loss。每种语料使用同一批固定随机窗口（100 批 × 16 个窗口 × 512 token，共 819,200 token），按数据混合比例计算加权 loss。负差值表示验证 loss 更低。[原始复评表](../results/architecture_s100m_seed1337_20261202_180821/ckpt_eval.md)
+
+| 组别 | 加权验证 loss ↓ | 相对 GPT | SmolLM ↓ | TinyStories ↓ |
+|---|---:|---:|---:|---:|
+| 原版 GPT | 2.394 | 基准 | 2.850 | 1.317 |
+| 仅 RoPE | 2.364 | −0.030 | 2.814 | 1.300 |
+| 仅 SwiGLU | 2.400 | +0.006 | 2.858 | 1.318 |
+| 完整 Llama 式 | **2.359** | **−0.035** | **2.808** | **1.298** |
+
+完整 Llama 式在两种语料上的验证 loss 均最低。加权 loss 相对 GPT 降低 **1.46%**，相对仅 RoPE 再降低 **0.005**。RoPE 是本轮收益最大的单项改动。仅 SwiGLU 在 s100m 的这轮试验中略高于 GPT，在实验 F 的 s10m 三个 seed 中均低于 GPT。两档实验的训练预算及学习率调度也不同，因此这个方向差异无法单独归因于模型规模。s100m 只做了 seed `1337`，跨 seed 的稳定性和 RMSNorm、去 bias 各自的影响仍未验证。
+
+云端对同一批四个 checkpoint 重跑评估后，checkpoint 名、训练 token 数和三列验证 loss 均与原表一致，loss 一致到表格显示的三位小数。[云端重跑表](../results/architecture_s100m_seed1337_20261202_180821/ckpt_eval_reproduced.md)
+
+![s100m 四组加权验证 loss 随训练 token 数变化](../results/architecture_s100m_seed1337_20261202_180821/val_overlay_tokens.png)
+
+四组的有效训练时间在 112.0–115.8 分钟之间。GPT 和仅 SwiGLU 的峰值已分配显存约 16.4 GB，仅 RoPE 和完整 Llama 式约 18.5 GB。[训练统计](../results/architecture_s100m_seed1337_20261202_180821/results.md) · [续写样例](../results/architecture_s100m_seed1337_20261202_180821/samples.md)
 
 ---
 

@@ -85,8 +85,13 @@ def test_generate_cache_matches_no_cache(model: GPT, t0: int) -> None:
     assert torch.equal(no_cache, cached)
 
 
-def test_generate_cache_long_prompt(model: GPT) -> None:
+@pytest.mark.parametrize("llama", [False, True])
+def test_generate_cache_long_prompt(model: GPT, llama: bool) -> None:
     """prompt 超过 block_size=32：cache 要重建窗口，结果仍与无 cache 一致。"""
+    if llama:
+        torch.manual_seed(0)
+        model = GPT(GPTConfig(**MODEL_PRESETS["debug"], vocab_size=V, block_size=32,
+                              rope=True, swiglu=True, rmsnorm=True, bias=False)).eval()
     idx = torch.randint(0, V, (1, 100))
     no_cache = generate(model, idx, 20, temperature=0, use_cache=False)
     cached = generate(model, idx, 20, temperature=0, use_cache=True)

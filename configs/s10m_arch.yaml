@@ -1,0 +1,35 @@
+# 实验 F：共用 s10m 配方，按实验表通过 CLI 单独开启架构改动。
+name: s10m_arch_gpt
+out_dir: runs
+model:
+  preset: s10m
+  vocab_size: 8192
+  block_size: 512
+  dropout: 0.0
+  bias: true
+  grad_ckpt: false
+  rope: false
+  swiglu: false
+  rmsnorm: false
+data:
+  dir: data/processed
+  sources: [smollm, tinystories]
+  mix: natural
+train:
+  batch_size: 128          # 5090；5060 Ti 8GB 用 64 × 4，显存不足再用 32 × 8。
+  grad_accum: 2
+  max_iters: 2290
+  stop_iter: null
+  lr: 1.0e-3
+  min_lr: 1.0e-4
+  warmup_iters: 200
+  weight_decay: 0.1
+  betas: [0.9, 0.95]
+  grad_clip: 1.0
+  eval_interval: 200
+  eval_iters: 50
+  ckpt_tokens: [1.0e+8, 3.0e+8, 1.0e+9]
+  log_interval: 10
+seed: 1337
+dtype: bfloat16
+compile: true
