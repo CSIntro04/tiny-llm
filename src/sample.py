@@ -14,7 +14,7 @@ import argparse
 import json
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import torch
@@ -181,7 +181,8 @@ def generate_text(model: GPT, tok: Tokenizer, prompt: str, num_samples: int = 1,
 @torch.no_grad()
 def generate_stream(model: GPT, tok: Tokenizer, prompt: str, max_new_tokens: int = 200,
                     temperature: float = 0.8, top_k: int | None = 50, top_p: float | None = None,
-                    seed: int | None = None, use_cache: bool = True) -> Iterator[str]:
+                    seed: int | None = None, use_cache: bool = True, *,
+                    on_token_count: Callable[[int], None] | None = None) -> Iterator[str]:
     """流式生成（给网页界面用）：每生成一个 token 就 yield 新增的那段文本。
 
     循环和 generate() 一样（B=1），随机数调用顺序也一样，所以同一个 seed 的结果与 generate_text() 相同。
@@ -214,6 +215,9 @@ def generate_stream(model: GPT, tok: Tokenizer, prompt: str, max_new_tokens: int
     text = tok.decode(new_ids)
     if len(text) > len(sent):  # 最后剩下没发出去的部分（比如被截断的半个字符）
         yield text[len(sent):]
+    if on_token_count is not None:
+        # 解码后的字符串再编码可能改变分词边界，直接统计模型实际采样的 token。
+        on_token_count(len(new_ids))
 
 
 # ---------------------------------------------------------------- 命令行

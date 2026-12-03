@@ -22,8 +22,12 @@ from sample import Tokenizer, load_model  # noqa: E402
 
 RUNS_DIR = ROOT / "runs"
 FIGURES = ROOT / "docs/figures"
-MAIN_RUNS = ["s100m", "s50m", "s10m", "s10m_char"]  # demo 页只展示这些正式 run（不含 debug/smoke/overfit）
+MAIN_RUNS = ["s100m", "s50m", "s10m", "s10m_char"]
 COMPARE_RUNS = ["s10m", "s50m", "s100m"]
+ARCHITECTURE_RUNS = {
+    "s10m": ("s10m_arch_gpt_20261130_234100", "s10m_arch_llama_20261130_234100"),
+    "s100m": ("s100m_arch_gpt_seed1337_20261202_180821", "s100m_arch_llama_seed1337_20261202_180821"),
+}
 DEFAULT_CKPT = "runs/s100m/ckpt_best.pt"
 RESULT_TABLES = [("results.md", "最终结果（实验 A）"),
                  ("ckpt_eval.md", "相同已训练 token 数下的 val loss"),
@@ -34,8 +38,10 @@ GPU_LOCK = threading.Lock()
 
 
 def list_checkpoints(runs_dir: Path = RUNS_DIR) -> list[str]:
-    """扫描正式 run（MAIN_RUNS）下的 ckpt_*.pt，返回相对项目根目录的路径，按 MAIN_RUNS 顺序排。"""
+    """列出正式规模实验及架构对照选定的最终权重，供生成接口校验路径。"""
     paths = [p for run in MAIN_RUNS for p in sorted((runs_dir / run).glob("ckpt_*.pt"))]
+    paths.extend(p for runs in ARCHITECTURE_RUNS.values() for run in runs
+                 if (p := runs_dir / run / "ckpt_last.pt").is_file())
     return [p.relative_to(ROOT).as_posix() for p in paths]
 
 

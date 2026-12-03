@@ -11,12 +11,13 @@ type Props = {
   onSubmit: () => void
   onStop: () => void
   running: boolean
+  disabled?: boolean
   examples: string[]
   submitLabel?: string
   rows?: number
 }
 
-export function Composer({ value, onChange, onSubmit, onStop, running, examples, submitLabel = "生成", rows = 2 }: Props) {
+export function Composer({ value, onChange, onSubmit, onStop, running, disabled = false, examples, submitLabel = "生成", rows = 2 }: Props) {
   return (
     <div className="space-y-3">
       <Card className="focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20 transition-shadow">
@@ -29,7 +30,7 @@ export function Composer({ value, onChange, onSubmit, onStop, running, examples,
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault()
-                if (!running && value.trim()) onSubmit()
+                if (!running && !disabled && value.trim()) onSubmit()
               }
             }}
             className="typo-editorial text-ink placeholder:text-muted-foreground block w-full resize-none bg-transparent pt-4 pr-11 pl-4 text-[17px] leading-relaxed outline-none placeholder:italic"
@@ -53,7 +54,7 @@ export function Composer({ value, onChange, onSubmit, onStop, running, examples,
             variant={running ? "destructive" : "default"}
             size="sm"
             onClick={running ? onStop : onSubmit}
-            disabled={!running && !value.trim()}
+            disabled={!running && (disabled || !value.trim())}
             className="h-8.5 px-4"
           >
             {running ? <Square className="size-3 fill-current" /> : <ArrowUp className="size-3.5" />}

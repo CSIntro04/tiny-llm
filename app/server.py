@@ -14,16 +14,18 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
+from typing import Literal
 
 import uvicorn
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.types import Receive, Scope, Send
 
-from common import (COMPARE_RUNS, DEFAULT_CKPT, FIGURES, GPU_LOCK, RESULT_TABLES, get_model,
+from common import (ARCHITECTURE_RUNS, COMPARE_RUNS, DEFAULT_CKPT, FIGURES, GPU_LOCK, RESULT_TABLES, get_model,
                     list_checkpoints, list_runs, model_stats, preload, resolve_seed, run_curve)
 from eval_prompts import PROMPTS  # noqa: E402  （common 已把 src/ 加进 sys.path）
 from sample import generate_stream  # noqa: E402
@@ -42,6 +44,7 @@ class GenerateRequest(BaseModel):
     top_k: int = Field(50, ge=0, le=500)
     top_p: float = Field(1.0, gt=0.0, le=1.0)
     seed: int = -1
+    use_cache: bool = True
 
 
 def _check_ckpt(ckpt: str) -> None:
@@ -68,12 +71,13 @@ def api_model(ckpt: str) -> dict:
 
 
 @app.get("/api/compare-models")
-def api_compare_models() -> list[dict]:
-    """三模型对比页的三列：run 名、checkpoint 路径、参数量（找不到文件的标 missing）。"""
+def api_compare_models(group: Literal["scale", "s10m", "s100m"] = "scale") -> list[dict]:
+    """返回规模对照或同规模架构对照，找不到权重的标记为 missing。"""
     available = set(list_checkpoints())
     out = []
-    for run in COMPARE_RUNS:
-        ckpt = f"runs/{run}/ckpt_best.pt"
+    runs, filename = (COMPARE_RUNS, "ckpt_best.pt") if group == "scale" else (ARCHITECTURE_RUNS[group], "ckpt_last.pt")
+    for run in runs:
+        ckpt = f"runs/{run}/{filename}"
         ok = ckpt in available
         out.append({"run": run, "ckpt": ckpt, "missing": not ok,
                     "params": get_model(ckpt)[0].num_params(False) if ok else None})
@@ -85,27 +89,43 @@ def _sse(obj: dict) -> str:
     return f"data: {json.dumps(obj, ensure_ascii=False)}\n\n"
 
 
-def _stream(req: GenerateRequest) -> Iterator[str]:
+def _stream(req: GenerateRequest) -> Generator[str, None, None]:
     """逐 token 生成并包装成 SSE。拿着 GPU_LOCK：多个请求排队，不会互相打乱随机种子。"""
     seed = resolve_seed(req.seed)
+    n = 0
+
+    def record_token_count(count: int) -> None:
+        nonlocal n
+        n = count
+
     with GPU_LOCK:
         model, tok, _ = get_model(req.ckpt)
-        t0, text = time.time(), ""
+        t0 = time.perf_counter()
         for delta in generate_stream(model, tok, req.prompt, req.max_new_tokens, req.temperature,
-                                     req.top_k or None, req.top_p if req.top_p < 1.0 else None, seed):
-            text += delta
+                                     req.top_k or None, req.top_p if req.top_p < 1.0 else None, seed,
+                                     use_cache=req.use_cache, on_token_count=record_token_count):
             yield _sse({"delta": delta})
-        dt = time.time() - t0
-    n = len(tok.encode(text))
+        dt = time.perf_counter() - t0
     yield _sse({"done": True, "seed": seed, "n_tokens": n, "seconds": dt, "tok_s": n / max(dt, 1e-6)})
+
+
+class GenerateResponse(StreamingResponse):
+    def __init__(self, stream: Generator[str, None, None]) -> None:
+        self.stream = stream
+        super().__init__(stream, media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # 客户端断开时，显式关闭暂停在 yield 的生成器，立即释放生成锁。
+            self.stream.close()
 
 
 @app.post("/api/generate")
 def api_generate(req: GenerateRequest) -> StreamingResponse:
     _check_ckpt(req.ckpt)
-    # 普通 def（不是 async）：FastAPI 会放到线程池里跑，生成时不会卡住其他请求
-    return StreamingResponse(_stream(req), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache"})
+    return GenerateResponse(_stream(req))
 
 
 # ---------------------------------------------------------------- 训练过程

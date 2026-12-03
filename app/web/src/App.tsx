@@ -198,7 +198,7 @@ export default function App() {
             <Tabs value={mode} onValueChange={(v) => setMode(v as AppMode)}>
               <TabsList>
                 <TabsTrigger value="studio">手稿创作</TabsTrigger>
-                <TabsTrigger value="compare">三模型对比</TabsTrigger>
+                <TabsTrigger value="compare">生成对比</TabsTrigger>
                 <TabsTrigger value="lab">实验数据</TabsTrigger>
               </TabsList>
             </Tabs>
@@ -267,7 +267,7 @@ export default function App() {
           </div>
 
           <div className={cn("apple-scroll min-h-0 flex-1 overflow-y-auto", mode === "compare" ? "block" : "hidden")}>
-            <CompareSection index={0} examples={ckpts?.examples ?? []} />
+            <CompareSection index={0} checkpoints={ckpts} />
           </div>
 
           {mode === "lab" && <LabView />}

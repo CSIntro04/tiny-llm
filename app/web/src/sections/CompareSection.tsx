@@ -1,9 +1,9 @@
-// 区块 02：三模型对比（真 GPU 物理过渡的 Apple Wallet 3D 堆叠卡片：三张卡全程 absolute + translate3d/scale 丝滑互换）
+// 生成对比：共用流式结果卡与吞吐图。
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { ArrowDown, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, SlidersHorizontal } from "lucide-react"
 
-import { api, fmtM, type CompareModel, type SamplingParams } from "@/lib/api"
-import { getModelBadge } from "@/lib/meta"
+import { api, fmtM, type Checkpoints, type CompareModel, type ModelGroup, type SamplingParams } from "@/lib/api"
+import { getModelBadge, modelLabel } from "@/lib/meta"
 import { onLiquidMove } from "@/lib/motion"
 import { runInto } from "@/lib/run"
 import { resolveSeed } from "@/lib/seed"
@@ -13,8 +13,10 @@ import { PixelLoader } from "@/components/PixelLoader"
 import { DEFAULT_PARAMS, SamplingPanel } from "@/components/SamplingPanel"
 import { SamplingVisualizer } from "@/components/SamplingVisualizer"
 import { Section } from "@/components/Section"
+import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 
 // 单张堆叠卡片内部正文 + 底部统计（超出最大可视高度时同样自动上滑显示新内容，保持堆叠卡片优雅定高）
@@ -75,8 +77,8 @@ function DeckCardBody({
         {missingCkpt
           ? `找不到 ${missingCkpt}`
           : queued
-            ? "排队中，等待前一个模型完成…"
-            : "点击上方「三个一起生成」，在此逐张翻阅各规模模型的续写表现"}
+            ? "排队中，等待上一组完成…"
+            : "点击「开始对比」查看续写"}
       </div>
     )
   }
@@ -144,12 +146,20 @@ function DeckCardBody({
 }
 
 const PEEK_STEP = 56 // 每张背面卡片顶部露出的高度（px）
+const MODES = [
+  { value: "scale", label: "模型规模" },
+  { value: "architecture", label: "模型架构" },
+  { value: "cache", label: "KV Cache" },
+] as const
 
-export function CompareSection({ index, examples }: { index: number; examples: string[] }) {
-  const [models, setModels] = useState<CompareModel[]>([])
+export function CompareSection({ index, checkpoints }: { index: number; checkpoints: Checkpoints | null }) {
+  const [mode, setMode] = useState<(typeof MODES)[number]["value"]>("scale")
+  const [architectureSize, setArchitectureSize] = useState<"s10m" | "s100m">("s10m")
+  const [cacheCheckpoint, setCacheCheckpoint] = useState("")
+  const [loaded, setLoaded] = useState<{ group: ModelGroup; models: CompareModel[]; error?: string } | null>(null)
   const [prompt, setPrompt] = useState("Once upon a time")
   const [params, setParams] = useState<SamplingParams>(DEFAULT_PARAMS)
-  const [outs, setOuts] = useState<Output[]>([EMPTY_OUTPUT, EMPTY_OUTPUT, EMPTY_OUTPUT])
+  const [outs, setOuts] = useState<Output[]>([])
   const [running, setRunning] = useState(false)
   const [showParams, setShowParams] = useState(false)
   const [activeIdx, setActiveIdx] = useState(2)
@@ -161,12 +171,30 @@ export function CompareSection({ index, examples }: { index: number; examples: s
   const userPicked = useRef(false)
   const abort = useRef<AbortController | null>(null)
 
+  const isCache = mode === "cache"
+  const group = isCache ? null : mode === "scale" ? "scale" : architectureSize
+  const selectedCkpt = checkpoints?.items.includes(cacheCheckpoint) ? cacheCheckpoint : checkpoints?.default ?? ""
+  const models = isCache
+    ? selectedCkpt ? ["KV Cache 关闭", "KV Cache 开启"].map((run) => (
+      { run, ckpt: selectedCkpt, missing: false, params: null }
+    )) : []
+    : loaded?.group === group ? loaded.models : []
+  const missing = models.filter((m) => m.missing)
+  const canGenerate = mode === "architecture" ? models.length === 2 && missing.length === 0
+    : models.some((m) => !m.missing)
+
   useEffect(() => {
-    api.compareModels().then((list) => {
-      setModels(list)
-      setActiveIdx(list.length > 0 ? list.length - 1 : 0)
-    }).catch(console.error)
-  }, [])
+    if (group === null) return
+    let ignore = false
+    api.compareModels(group).then((list) => {
+      if (ignore) return
+      setLoaded({ group, models: list })
+      setActiveIdx(Math.max(0, list.length - 1))
+    }).catch((e: Error) => {
+      if (!ignore) setLoaded({ group, models: [], error: e.message })
+    })
+    return () => { ignore = true }
+  }, [group])
 
   // 卸载时中止可能仍在进行的流式生成，避免后台继续占用 GPU
   useEffect(() => () => abort.current?.abort(), [])
@@ -189,18 +217,28 @@ export function CompareSection({ index, examples }: { index: number; examples: s
   }
 
   const generate = async () => {
+    if (running || !canGenerate) return
+    const controller = new AbortController()
+    abort.current = controller
     setRunning(true)
     userPicked.current = false
     setOuts(models.map(() => EMPTY_OUTPUT))
-    abort.current = new AbortController()
     const p = { ...params, seed: resolveSeed(params.seed) }
     for (const [i, m] of models.entries()) {
-      if (m.missing || abort.current.signal.aborted) continue
+      if (controller.signal.aborted) break
+      if (m.missing) continue
       if (!userPicked.current) setActiveIdx(i)
       const setOne = (f: (o: Output) => Output) => setOuts((all) => all.map((o, j) => (j === i ? f(o) : o)))
-      await runInto(m.ckpt, prompt, p, setOne, abort.current.signal)
+      await runInto(m.ckpt, prompt, { ...p, use_cache: isCache ? i === 1 : p.use_cache }, setOne, controller.signal)
     }
     setRunning(false)
+  }
+
+  const clearOutputs = (front: number) => {
+    setOuts([])
+    setActiveIdx(front)
+    setHoveredIdx(null)
+    setCopiedIdx(null)
   }
 
   const copyCard = async (i: number) => {
@@ -213,11 +251,13 @@ export function CompareSection({ index, examples }: { index: number; examples: s
     } catch { /* 无剪贴板权限时忽略 */ }
   }
 
-  const summary = `Temperature ${params.temperature === 0 ? "贪心" : params.temperature} · Top-k ${params.top_k || "不限"} · Top-p ${params.top_p >= 1 ? "不限" : params.top_p} · ${params.max_new_tokens} tok · Seed ${params.seed === -1 ? "随机" : params.seed}`
+  const cacheSummary = isCache ? "关闭 / 开启" : params.use_cache ? "开启" : "关闭"
+  const summary = `Temperature ${params.temperature === 0 ? "贪心" : params.temperature} · Top-k ${params.top_k || "不限"} · Top-p ${params.top_p >= 1 ? "不限" : params.top_p} · ${params.max_new_tokens} tok · Seed ${params.seed === -1 ? "随机" : params.seed} · KV Cache ${cacheSummary}`
 
-  const speedRows = models
-    .map((m, i) => ({ idx: i, run: m.run, tok_s: outs[i]?.done?.tok_s ?? 0, seconds: outs[i]?.done?.seconds ?? 0 }))
-    .filter((r) => r.tok_s > 0)
+  const speedRows = models.flatMap((m, i) => {
+    const done = outs[i]?.done
+    return done ? [{ idx: i, ...m, ...done }] : []
+  })
   const maxSpeed = Math.max(...speedRows.map((r) => r.tok_s), 1)
 
   // 计算每张卡在堆叠中的深度：当前选中为 0（最前），其余按顺序排在 1、2 层露在顶部
@@ -234,16 +274,72 @@ export function CompareSection({ index, examples }: { index: number; examples: s
   const backCardHeight = Math.max(220, frontHeight - 24)
 
   return (
-    <Section id="compare" index={index} eyebrow="Comparison" title="三模型对比" desc="同一开头、同一组采样参数、同一随机种子。点击露出的卡片顶部或上方选择器，丝滑翻阅不同规模模型的续写。">
+    <Section id="compare" index={index} eyebrow="Comparison" title="生成对比" desc="使用同一提示词、采样参数和生成种子。点击卡片顶部切换续写结果。">
       <div className="space-y-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <div role="group" aria-label="对比模式" className="flex flex-wrap gap-1">
+            {MODES.map(({ value, label }) => (
+              <Button key={value} size="sm" variant={mode === value ? "default" : "outline"}
+                aria-pressed={mode === value} disabled={running} onClick={() => {
+                  if (mode === value) return
+                  setMode(value)
+                  clearOutputs(value === "scale" ? 2 : 1)
+                }}>
+                {label}
+              </Button>
+            ))}
+          </div>
+          {mode === "architecture" && (
+            <Select value={architectureSize} disabled={running} onValueChange={(value: "s10m" | "s100m") => {
+              setArchitectureSize(value)
+              clearOutputs(1)
+            }}>
+              <SelectTrigger aria-label="架构对比规模" size="sm"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="s10m">10M</SelectItem>
+                <SelectItem value="s100m">100M</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+          {isCache && (
+            <Select value={selectedCkpt} disabled={running || !selectedCkpt} onValueChange={(value) => {
+              setCacheCheckpoint(value)
+              clearOutputs(1)
+            }}>
+              <SelectTrigger aria-label="KV Cache 对比模型" size="sm"><SelectValue placeholder="没有可用权重" /></SelectTrigger>
+              <SelectContent>
+                {checkpoints?.items.map((ckpt) => {
+                  const [, run, file] = ckpt.split("/")
+                  return <SelectItem key={ckpt} value={ckpt}>{modelLabel(run)} · {file}</SelectItem>
+                })}
+              </SelectContent>
+            </Select>
+          )}
+        </div>
+        {mode === "architecture" && (
+          <p className="text-muted-foreground text-[13px]">GPT 与 Llama 式使用相同规模、训练步数和训练种子（1337）的最终权重。</p>
+        )}
+        {isCache && (
+          <p className="text-muted-foreground text-[13px]">
+            KV Cache 复用历史 token 的注意力键和值。吞吐量来自本次流式生成，模型加载时间单独排除。
+            浮点舍入可能使两组续写分叉，上下文窗口满后重建缓存也会影响速度。
+          </p>
+        )}
+        {mode === "architecture" && missing.map((m) => (
+          <p key={m.ckpt} className="text-destructive break-all text-[13px]">缺少权重 {m.ckpt}</p>
+        ))}
+        {group !== null && loaded?.group === group && loaded.error && (
+          <p role="alert" className="text-destructive text-[13px]">加载对比模型失败。{loaded.error}</p>
+        )}
         <Composer
           value={prompt}
           onChange={setPrompt}
           onSubmit={generate}
           onStop={() => abort.current?.abort()}
           running={running}
-          examples={examples}
-          submitLabel="三个一起生成"
+          disabled={!canGenerate}
+          examples={checkpoints?.examples ?? []}
+          submitLabel="开始对比"
           rows={1}
         />
 
@@ -263,13 +359,8 @@ export function CompareSection({ index, examples }: { index: number; examples: s
             </CollapsibleTrigger>
             <CollapsibleContent>
               <div className="border-border grid gap-6 border-t px-5 pt-5 pb-6 md:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] md:items-start sm:px-6">
-                <SamplingPanel value={params} onChange={setParams} />
-                <div className="space-y-3">
-                  <SamplingVisualizer params={params} />
-                  <p className="text-muted-foreground px-1 text-[11.5px] leading-relaxed">
-                    三组模型共享同一 Prompt、同一采样策略与同一随机种子，确保输出差异仅来自参数规模。
-                  </p>
-                </div>
+                <SamplingPanel value={params} onChange={setParams} showCache={!isCache} />
+                <SamplingVisualizer params={params} />
               </div>
             </CollapsibleContent>
           </Collapsible>
@@ -281,7 +372,7 @@ export function CompareSection({ index, examples }: { index: number; examples: s
             <div className="liquid-well inline-flex flex-wrap items-center gap-1 rounded-[10px] p-1">
               {models.map((m, i) => {
                 const out = outs[i] ?? EMPTY_OUTPUT
-                const badge = getModelBadge(m.run)
+                const badge = getModelBadge(m.ckpt)
                 const isActive = i === activeIdx
                 return (
                   <button
@@ -294,7 +385,7 @@ export function CompareSection({ index, examples }: { index: number; examples: s
                     )}
                   >
                     <span className={cn("size-2 rounded-full", badge.dot, out.running && "animate-pulse")} />
-                    <span>{m.run}</span>
+                    <span>{modelLabel(m.run)}</span>
                     <span className="typo-num text-ink-3 text-[11.5px] font-normal">
                       {out.done ? `${out.done.tok_s.toFixed(0)} tok/s` : badge.tag}
                     </span>
@@ -307,7 +398,7 @@ export function CompareSection({ index, examples }: { index: number; examples: s
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  aria-label="上一个模型"
+                  aria-label="上一组结果"
                   onClick={() => selectCard((activeIdx - 1 + models.length) % models.length)}
                   className="liquid-pill text-ink-2 hover:text-ink flex size-8 items-center justify-center rounded-full transition-all hover:scale-105 active:scale-95"
                 >
@@ -315,7 +406,7 @@ export function CompareSection({ index, examples }: { index: number; examples: s
                 </button>
                 <button
                   type="button"
-                  aria-label="下一个模型"
+                  aria-label="下一组结果"
                   onClick={() => selectCard((activeIdx + 1) % models.length)}
                   className="liquid-pill text-ink-2 hover:text-ink flex size-8 items-center justify-center rounded-full transition-all hover:scale-105 active:scale-95"
                 >
@@ -326,7 +417,7 @@ export function CompareSection({ index, examples }: { index: number; examples: s
           </div>
         )}
 
-        {/* Apple Wallet 真物理 3D 堆叠卡片舞台：三张卡全程 absolute，纯 GPU translate3d + scale 平滑互换 */}
+        {/* 堆叠卡片用同一套位移与缩放切换前后顺序 */}
         {models.length > 0 && (
           <div
             className="relative mx-auto w-full max-w-[920px]"
@@ -337,7 +428,7 @@ export function CompareSection({ index, examples }: { index: number; examples: s
           >
             {models.map((m, i) => {
               const out = outs[i] ?? EMPTY_OUTPUT
-              const badge = getModelBadge(m.run)
+              const badge = getModelBadge(m.ckpt)
               const depth = getDepth(i)
               const isFront = depth === 0
               const isHovered = hoveredIdx === i && !isFront
@@ -397,10 +488,12 @@ export function CompareSection({ index, examples }: { index: number; examples: s
                     >
                       <div className="flex items-center gap-3">
                         <span className={cn("size-2.5 rounded-full", badge.dot, out.running && "animate-pulse")} />
-                        <span className="text-ink text-[18px] font-semibold tracking-[-0.02em]">{m.run}</span>
-                        <span className="typo-num text-ink-3 text-[13px]">
-                          {m.params ? `${fmtM(m.params)} · ${badge.tag}` : "权重缺失"}
-                        </span>
+                        <span className="text-ink text-[18px] font-semibold tracking-[-0.02em]">{modelLabel(m.run)}</span>
+                        {!isCache && (
+                          <span className="typo-num text-ink-3 text-[13px]">
+                            {m.params ? `${fmtM(m.params)} · ${badge.tag}` : "权重缺失"}
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-3">
@@ -458,8 +551,8 @@ export function CompareSection({ index, examples }: { index: number; examples: s
             </div>
             <div className="space-y-3.5">
               {speedRows.map((r, idx) => {
-                const badge = getModelBadge(r.run)
-                const pct = Math.max(8, (r.tok_s / maxSpeed) * 100)
+                const badge = getModelBadge(r.ckpt)
+                const pct = (r.tok_s / maxSpeed) * 100
                 const isSelected = r.idx === activeIdx
                 return (
                   <button
@@ -474,10 +567,10 @@ export function CompareSection({ index, examples }: { index: number; examples: s
                     <div className="flex items-baseline justify-between text-[13px]">
                       <span className="text-ink flex items-center gap-2 font-semibold">
                         <span className={cn("size-2 rounded-full", badge.dot)} />
-                        {r.run}
+                        {modelLabel(r.run)}
                       </span>
                       <span className="typo-num text-ink-2 text-[13px]">
-                        <strong className="text-ink font-semibold">{r.tok_s.toFixed(0)} tok/s</strong> · {r.seconds.toFixed(2)}s
+                        <strong className="text-ink font-semibold">{r.tok_s.toFixed(0)} tok/s</strong> · {r.seconds.toFixed(2)}s · {r.n_tokens} tokens
                       </span>
                     </div>
                     <div className="bg-hover h-2.5 overflow-hidden rounded-full">
