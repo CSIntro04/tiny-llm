@@ -1,6 +1,12 @@
 # tiny-llm：从零训练迷你语言模型（B03）
 
-上海交通大学 Fall 2026 计算机科学导论小组项目。我们**手写** Decoder-only Transformer（`src/model.py`，不依赖 HuggingFace 模型类），在 SmolLM-Corpus 1B 子集 + TinyStories 混合语料（16.3 亿 token，自训练 BPE-8192 词表）上，用 next-token prediction 分别训练了 **0.01B / 0.05B / 0.1B** 三个规模的模型，并做了模型规模、采样参数、分词方式三组对比实验和一个网页交互界面（另有 Gradio 备用版）。
+上海交通大学 Fall 2026 计算机科学导论小组项目。我们手写 Decoder-only Transformer，在 SmolLM-Corpus 1B 子集与 TinyStories 混合语料上，用自训练的 BPE-8192 词表做 next-token prediction。
+
+| 实验主线 | 研究问题与结果 |
+|---|---|
+| [三种规模的模型训练](#模型规模) | s10m、s50m、s100m 的最终加权验证 loss 为 3.098、2.543、2.409。 |
+| [s10m / s100m 架构消融](#架构消融) | 完整 Llama 式相对同档 GPT 的加权验证 loss 分别降低约 3.9% 和 1.46%。 |
+| [KV Cache 推理加速](#kv-cache) | 在 RTX 5060 Laptop GPU 上，233-token prompt 下 s100m 加速 1.67×，s10m 为 0.98×。 |
 
 ![界面截图](docs/figures/app_compare.png)
 
@@ -180,15 +186,17 @@ python app/app.py --preload all      # 备用：Gradio 版界面，功能相同�
 
 架构：`app/server.py`（FastAPI 后端，生成复用 `src/sample.py`）+ `app/web/`（React + shadcn/ui 前端）。生成结果通过 SSE 流式返回，文字逐 token 出现；同一 seed 下与 `src/sample.py` 命令行的结果完全一致。
 
-页面是一个长页，左侧目录可跳转到五个区块：
-
-- **01 单模型生成**：选 checkpoint（包括训练中途的 `ckpt_tok*.pt`），用预设或滑块调生成长度、temperature、top-k、top-p、seed；Enter 生成，生成中可以停止。
-- **02 三模型对比**：同一 prompt、同一组参数、同一 seed，0.01B / 0.05B / 0.1B 依次流式输出。
-- **03 Loss 曲线**、**04 对比图**、**05 结果表**：各 run 的训练曲线、`docs/figures/` 里的实验图和结果表。
+- **手稿创作**支持选择 checkpoint、调整采样参数和停止生成。
+- **三模型对比**用同一个 prompt、同一组采样参数和同一 seed，依次流式展示三个规模的续写。
+- **实验数据**下可切换模型规模、架构消融、KV Cache、对比图画廊和完整结果表。只看实验数据可用 `python app/server.py --preload none`，无需下载权重。
 
 运行界面只需要 `tiny-llm` 环境：前端构建产物 `app/web/dist/` 已提交，`node_modules/` 不提交。修改前端需要 Node.js + pnpm（`conda env create -f app/web/environment.yml`），步骤见 `app/web/README.md`。
 
 ## 7. 结果摘要
+
+### 模型规模
+
+下表的加权验证 loss 来自三次正式训练日志。训练预算为约 3 亿、10 亿、15 亿 token。
 
 | 模型 | 总参数 | 训练 token | val loss（加权） | SmolLM | TinyStories | 困惑度 | 5090 训练时长 |
 |---|---|---|---|---|---|---|---|
@@ -198,12 +206,22 @@ python app/app.py --preload all      # 备用：Gradio 版界面，功能相同�
 
 ![val loss](docs/figures/val_overlay_tokens.png)
 
-- **实验 A（模型规模）**：参数越多 val loss 越低，但收益递减（s10m→s50m 降 0.555，s50m→s100m 只降 0.134）。相同已训练 token 数下大模型也更低。五人盲评：故事在 0.05B 就到顶，说明文到 0.1B 还在进步。
+相同已训练 token 数下，大模型的验证 loss 也更低。五人盲评中，故事的评分到 0.05B 后提升有限，说明文到 0.1B 仍有改善。[实验 A 图表、盲评和复现命令](docs/report/experiments.md#实验-a模型规模)
+
+### 架构消融
+
+- **s10m** 在约 3 亿 token、六组架构、三个 seed 的固定窗口复评中，完整 Llama 式比 GPT 平均低约 3.9%，比仅 RoPE 平均低约 0.35%。RoPE 是改善最大的单项改动。[实验 F 与配对差值图](docs/report/experiments.md#实验-fs10m-架构消融)
+- **s100m** 在约 15 亿 token、四组架构、seed `1337` 的固定窗口复评中，完整 Llama 式为 2.359，比 GPT 低 0.035（1.46%），比仅 RoPE 低 0.005。云端对原 checkpoint 重跑复评，结果在表格精度下一致。[实验 G 与训练曲线](docs/report/experiments.md#实验-gs100m-架构消融)
+
+### KV Cache
+
+生成时缓存每层历史 token 的 K/V，后续只前向新 token。RTX 5060 Laptop GPU 的 BF16、batch=1 实测中，233-token prompt 上 s100m 从 171 提升到 286 tok/s（1.67×），s10m 从 704 变为 688 tok/s（0.98×）。[实验 D、流程图与测速命令](docs/report/experiments.md#实验-dkv-cache-生成加速)
+
+### 其他对照实验
+
 - **实验 B（采样参数）**：greedy / 低温度会整句复读，T=1.5 会编出不存在的词；top-k=50 能在高温下兜底。推荐 T=0.7–0.8 + top-k=50。
 - **实验 C（字符级 vs BPE）**：不同分词器的 loss 不能直接比，要换成 bits-per-byte。相同 token 预算下 BPE 更好（SmolLM 1.367 vs 1.602 bpb）。
-- **实验 D（KV cache）**：只影响生成速度，不改变模型质量。s100m 在 233-token prompt 上约 1.67x（171 → 286 tok/s）；s10m 因 batch=1 固定开销基本持平（0.98x）。
 - **实验 E（训练设置）**：s10m 上 lr 2e-3 比 1e-3 好（3.094 → 2.975），5e-4 欠拟合（3.256）；只用 TinyStories 把 TinyStories val 从 1.849 降到 1.559，但失去 SmolLM 能力。本机对照与云端 s10m 只差 0.13%。
-- **实验 F（架构消融）**：s10m 各训练约 3 亿 token，三个 seed 的统一复评中，完整 Llama 式的加权验证 loss 比 GPT 平均低约 3.9%，比仅 RoPE 平均低约 0.35%。RoPE 是改善最大的单项改动。[实验结果与复现命令](docs/report/experiments.md#实验-fs10m-架构消融)
 
 完整结果、图表、样例和盲评见 [docs/report/experiments.md](docs/report/experiments.md)。模型结构和参数量见 [docs/report/model.md](docs/report/model.md)。
 

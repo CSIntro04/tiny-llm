@@ -1,6 +1,6 @@
 # 答辩现场运行方案
 
-演示机：自带的 RTX 5060 Ti 笔记本（WSL2 + `tiny-llm` 环境）。界面跑在本机，**全程不依赖网络**。PPT 第 11 页是演示环节，约 2 分钟。
+演示机是 RTX 5060 Ti 笔记本（WSL2 + `tiny-llm` 环境）。界面在本机离线运行。切到 PPT 的「现场演示」页时开始，约 2 分钟。
 
 ## 一、提前一天：彩排
 
@@ -35,14 +35,14 @@
    ```
 
 4. 在 Windows 的浏览器打开 `http://127.0.0.1:7860`（WSL2 会自动转发端口）。浏览器缩放 125%。
-5. **热身**：在"02 三模型对比"区块点一次"三个一起生成"（第一次调用有 CUDA 初始化开销），确认三栏都有输出。文字是逐 token 流式出现的，结果与一次性生成完全相同。
+5. **热身**：打开「三模型对比」点一次生成（第一次调用有 CUDA 初始化开销），确认三栏都流式输出。切到「实验数据」，确认三个主线标签中的图表都能加载。
 6. 再开一个终端标签页，`cd ~/Codes/tiny-llm && conda activate tiny-llm`，留着给兜底命令用；VS Code 打开 `src/model.py` 并跳到 `CausalSelfAttention.forward`，留着讲代码。
 
 ## 三、演示脚本（2 分钟）
 
-参数都固定了 seed。下面的"预期开头"是**关闭 KV cache** 时在 RTX 5060 Ti 上录的，界面生成**默认开着 KV cache**，所以现场输出的开头一般相同，但**可能在若干 token 后和预期分叉**。2026-11-23 在 RTX 5060 Ti 上实测，10 个用例里有 8 个分叉，其中两处落在下表写出的文字里：s50m 的 French Revolution 会在 "Under Louis XIV's rule" 处变成 "On November 11"；T=1.5、top-k 50 会在 "The food" 处变成 "The process"。分叉不是 bug，出现了就按第五节"现场输出和预期不一样"讲。讲解词只依赖分叉前的内容和整体风格，不用逐字背。
+下面的「预期开头」来自 RTX 5060 Ti 上固定 seed、关闭 KV Cache 的录制。网页默认开启缓存，BF16 下可能在若干 token 后分叉。同一机器实测中，s50m 对 French Revolution 的续写在「Under Louis XIV's rule」处变成了「On November 11」。现场讲解围绕前文和整体风格，数值差异见第五节。
 
-### 第 1 步：三模型对比（约 50 秒）
+### 第 1 步：三模型对比（约 40 秒）
 
 "三模型对比"页，默认参数（max_new_tokens 200，T=0.8，top-k 50，top-p 1.0，seed 42）。
 
@@ -66,20 +66,20 @@
 
    讲："说明文的差距就明显了：小模型反复说 Roman Empire，大模型开始出现 1789 这样的正确年份。但即使 0.1B，内容也是编的——它学到的是'写得像'，不是'写得对'。"
 
-### 第 2 步：调 temperature（约 50 秒）
+### 第 2 步：调 temperature（约 25 秒）
 
-点侧栏目录的"01 单模型生成"，checkpoint 选 `runs/s100m/ckpt_best.pt`，prompt `Photosynthesis is the process`，max_new_tokens 150，seed 42。依次改 temperature 和 top-k，每次点"生成"（每次不到 1 秒）：
+打开「手稿创作」，checkpoint 选 `runs/s100m/ckpt_best.pt`，prompt 用 `Photosynthesis is the process`，生成长度 150，seed 42，top-k 固定为 50。依次用 temperature 0 和 0.8 生成一次。
 
 | 设置 | 预期 | 讲 |
 |---|---|---|
 | T=0，top-k 50 | of converting organic matter into chemical energy. What is the difference between photosynthesis and photosynthesis? Photosynthesis is the process of converting… （整句复读） | "greedy 每步都选最可能的词，一旦进入循环就出不来。" |
 | T=0.8，top-k 50 | of the photosynthesis that converts light energy (solar) into chemical energy… with carbon dioxide (CO2) and water vapor… | "正常的设置，也是界面的默认值。" |
-| T=1.5，top-k **0** | by which bacteria perform itself ASE Washington IT Dangerers Just bood for these sorts… （乱码） | "温度高把分布拉平，几乎不可能的词也被抽到了。" |
-| T=1.5，top-k 50 | by which bacteria perform this type of chemiluminescence. The food for these two types of bacteria can contain an amino acids… | "加上 top-k 只在前 50 个词里抽，拼写又正常了，虽然内容还是很荒诞。" |
 
-### 第 3 步：训练过程（约 20 秒）
+### 第 3 步：三个实验页（约 55 秒）
 
-点侧栏目录的"03 Loss 曲线"，选 s100m，展示 loss 曲线，再往下滚到结果表。讲："从 9.2（≈ ln 8192，随机猜）降到 2.4；train 和 val 两条线几乎重合，没有过拟合。"然后切回 PPT 讲实验结论。
+1. 打开「实验数据 → 模型规模」，选 s100m 展示收敛曲线。指向从约 9.2 降到 2.4 的验证 loss，再点出三个规模的最终读数。
+2. 切到「架构消融」。用 s10m 的三 seed 配对差值图说明 RoPE 单项改善最大，再用 s100m 的复评表说明完整组在 seed `1337` 下的降幅为 1.46%。
+3. 切到「KV Cache」。指着 prefill 和 decode 讲缓存如何复用。用同为 233-token prompt 的两行说明 s100m 为 1.67×，s10m 基本持平。随后切回 PPT 总结。
 
 ## 四、兜底方案（逐级降级）
 
@@ -89,7 +89,7 @@
 | 网页界面打不开 / 白屏 | Ctrl+C 后改用 Gradio 备用界面：`python app/app.py --preload all`（同样的功能分成三个标签页，同样端口 7860） | 15 秒 |
 | 两个界面都打不开 | 在备用终端直接用命令行生成（见下面的命令），终端字体调大 | 立即 |
 | CUDA 报错、显卡驱动异常 | 改用 CPU：`CUDA_VISIBLE_DEVICES= python app/server.py --preload all`（`load_model` 没有 GPU 时自动用 CPU）。CPU 实测：s10m 142、s50m 46、s100m 25 tok/s，把 max_new_tokens 调到 100，三模型对比约 7 秒（这是关闭 cache 时的速度，开 cache 会更快）。换到 CPU 后浮点计算路径变了，输出也会和预期不同，讲法同第五节 | 30 秒 |
-| 演示机无法使用 | 用教室电脑放 PPT，播放提前录好的演示视频；PPT 第 7–10 页已经有全部样例 | 立即 |
+| 演示机无法使用 | 用教室电脑放 PPT，按「规模」「架构消融」「KV Cache」三页讲图表，再播放预录视频或使用附录续写样例 | 立即 |
 
 命令行兜底（复制粘贴即可；和界面一样默认开 cache、走 GPU，同一台机器上结果与界面相同）：
 
@@ -100,8 +100,7 @@ for r in s10m s50m s100m; do
 done
 # 第 2 步：调温度
 python src/sample.py --run runs/s100m --prompt "Photosynthesis is the process" --max_new_tokens 80 --temperature 0
-python src/sample.py --run runs/s100m --prompt "Photosynthesis is the process" --max_new_tokens 80 --temperature 1.5 --top_k 0
-python src/sample.py --run runs/s100m --prompt "Photosynthesis is the process" --max_new_tokens 80 --temperature 1.5 --top_k 50
+python src/sample.py --run runs/s100m --prompt "Photosynthesis is the process" --max_new_tokens 80 --temperature 0.8 --top_k 50
 ```
 
 ## 五、现场可能被要求的临时操作

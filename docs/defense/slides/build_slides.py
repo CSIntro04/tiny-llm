@@ -217,8 +217,8 @@ def edit_cover(slide) -> None:
 def edit_toc(slide) -> None:
     items = [("任务与数据", "next-token prediction · BPE 词元化"),
              ("模型与训练", "手写 GPT · 训练设置"),
-             ("对比实验", "模型规模 · 采样参数 · 分词方式"),
-             ("现场演示", "Gradio 交互界面")]
+             ("对比实验", "模型规模 · 架构消融 · KV Cache"),
+             ("现场演示", "网页续写与实验数据")]
     groups = [s for s in slide.shapes if s.shape_type == 6]  # GROUP
     for g, (head, sub) in zip(groups, items):
         boxes = list(g.shapes)
@@ -234,8 +234,8 @@ def edit_demo_divider(slide) -> None:
     body = by_name["Espace réservé du texte 14"]
     tf = body.text_frame
     fill_tf(tf, [[("① ", {"color": GOLD, "bold": True}), ("三模型对比：同一 prompt，三个规模并排", {})],
-                 [("② ", {"color": GOLD, "bold": True}), ("调 temperature：0 → 0.8 → 1.5", {})],
-                 [("③ ", {"color": GOLD, "bold": True}), ("训练过程：loss 曲线", {})]],
+                 [("② ", {"color": GOLD, "bold": True}), ("调 temperature：0 → 0.8", {})],
+                 [("③ ", {"color": GOLD, "bold": True}), ("实验数据：模型规模、架构消融、KV Cache", {})]],
             20, NAVY, align=PP_ALIGN.LEFT, space_after=12)
     for p in tf.paragraphs:  # 模板这一框是全大写 + 渐变色的大字，换成普通深蓝正文
         for r in p.runs:
@@ -578,12 +578,57 @@ def slide_tokenizer(s) -> None:
              "原因是同样 3 亿 token，BPE 看过的文本是字符级的 4 倍，同样 512 的上下文也能装下 4 倍的内容。")
 
 
+def slide_architecture(s) -> None:
+    set_title(s, "实验 F / G：RoPE 是收益最大的单项改动")
+    lead(s, "相对同档、同 seed 的 GPT，负值表示固定窗口复评的加权验证 loss 更低")
+    table(s, 1.0, 2.15, 10.8, [
+        ["架构变体", "s10m · 三 seed 平均 Δloss", "s100m · seed 1337 Δloss"],
+        ["仅 RoPE", "−0.1103", "−0.030"],
+        ["仅 SwiGLU", "−0.0733", "+0.006"],
+        ["仅 RMSNorm", "+0.0010", "—"],
+        ["仅去偏置", "+0.0070", "—"],
+        ["完整 Llama 式", "−0.1207（约 −3.9%）", "−0.035（−1.46%）"],
+    ], [3.0, 3.9, 3.9], row_h=0.49)
+    text(s, 1.0, 5.35, 10.8, 0.72,
+         ["s10m 约 3 亿训练 token，s100m 约 15 亿。两档的学习率调度也不同。",
+          "s100m 云端复评使用原四个 checkpoint。"], size=14, color=GRAY)
+    notes(s, "【约 45 秒】每档只和对应 seed 的 GPT 比。完整组组合了 RoPE、SwiGLU、RMSNorm 和去偏置。"
+             "SwiGLU 两档方向不同，训练预算和调度也不同，单靠这组数据无法判断是哪个条件造成的。"
+             "s100m 只有一个训练 seed，云端复评用于核对同一批权重的读数。"
+             "\n来源：docs/report/experiments.md 实验 F 的三个 seed 统一复评与实验 G 的固定窗口复评。")
+
+
+def slide_kv_cache(s) -> None:
+    set_title(s, "实验 D：KV Cache 在 s100m 长提示词下加速 1.67×")
+    lead(s, "复用各层历史 token 的 K/V，减少逐 token 生成时的重复计算")
+    for i, (heading, detail) in enumerate([
+        ("Prefill", "处理 prompt，保存 K/V"),
+        ("Decode", "前向一个新 token，追加 K/V"),
+        ("窗口满后重建", "取最后 512 token，重新 prefill"),
+    ]):
+        card(s, 1.0 + i * 3.7, 2.05, 3.4, 1.05,
+             [[(heading, {"bold": True, "color": NAVY})], detail], size=14)
+    table(s, 1.0, 3.4, 10.8, [
+        ["模型", "Prompt token", "关闭（tok/s）", "开启（tok/s）", "加速比"],
+        ["s10m", "233", "704", "688", "0.98×"],
+        ["s100m", "4", "256", "292", "1.14×"],
+        ["s100m", "233", "171", "286", "1.67×"],
+    ], [2.0, 2.2, 2.3, 2.3, 2.0], row_h=0.47)
+    text(s, 1.0, 5.53, 10.8, 0.5,
+         ["RTX 5060 Laptop GPU · BF16 · batch=1 · greedy · 每次生成 200 token"], size=14, color=GRAY)
+    notes(s, "【约 45 秒】首轮处理整个 prompt，之后每步用新 token 的 Q 查询窗口内的 K/V。"
+             "s10m 省下的计算较少，拼接缓存和固定调度开销可能抵消收益。"
+             "两条路径各预热一次，重复两次取最快值，计时前后同步 CUDA。"
+             "短 prompt 在 BF16 下出现 greedy 续写分叉，三组历史测速均在窗口内。"
+             "\n来源：docs/report/experiments.md 实验 D。")
+
+
 def slide_summary(s) -> None:
     set_title(s, "总结与展望")
-    lead(s, "从数据到界面全部自己实现；三组实验各得到一个结论")
-    items = [("01", "规模", "参数越多 loss 越低，但收益递减；写故事 0.05B 就够，说明文到 0.1B 还在进步"),
-             ("02", "采样", "低温复读、高温乱码；T = 0.7–0.8 + top-k 50 最均衡"),
-             ("03", "分词", "跨分词器比较要用 bits-per-byte；相同 token 预算下 BPE 优于字符级")]
+    lead(s, "训练规模、架构改动与推理效率分别回答三个问题")
+    items = [("01", "模型规模", "三次正式训练的加权验证 loss 为 3.098、2.543、2.409"),
+             ("02", "架构消融", "RoPE 是两档中收益最大的已测单项，完整 Llama 式的复评 loss 最低"),
+             ("03", "KV Cache", "233-token prompt 下，s100m 为 1.67×，s10m 为 0.98×")]
     for i, (num, head, body) in enumerate(items):
         y = 2.2 + i * 1.3
         text(s, 0.95, y, 1.0, 1.0, [[(num, {"latin": "Arial"})]], size=36, color=GOLD, bold=True)
@@ -591,14 +636,11 @@ def slide_summary(s) -> None:
         text(s, 2.0, y + 0.5, 5.0, 0.75, [body], size=14, color=TEXT, line=1.1)
     card(s, 7.4, 2.2, 4.3, 2.75, [
         [("下一步", {"bold": True, "color": NAVY, "size": 18})],
-        [("更多数据：", {"bold": True}), ("s100m 还在欠拟合", {})],
-        [("RoPE：", {"bold": True}), ("可外推的位置编码", {})],
-        [("KV cache：", {"bold": True}), ("缓存 k、v，生成提速", {})],
-        [("指令微调：", {"bold": True}), ("从续写到回答问题", {})],
+        [("架构：", {"bold": True}), ("为 s100m 补充配对 seed", {})],
+        [("推理：", {"bold": True}), ("测量窗口重建后的吞吐", {})],
     ], fill=TINT, size=14, space_after=10, line=1.1, name="下一步", pad=0.25)
-    notes(s, "【约 30 秒】总结三点：规模带来稳定但递减的收益；采样参数决定了保守和胡说之间的平衡；"
-             "比较不同分词器要用 bits-per-byte。下一步，s100m 的 loss 还在降，最直接的是加数据；"
-             "其次可以换 RoPE 位置编码、加 KV cache 提高生成速度，或者做指令微调。谢谢大家，欢迎提问。")
+    notes(s, "【约 20 秒】规模实验看训练日志，架构消融看固定窗口复评，缓存对照看同设备的生成吞吐。"
+             "下一步可验证 s100m 的跨 seed 稳定性和缓存触窗后的速度。谢谢大家，欢迎提问。")
 
 
 def slide_backup(s) -> None:
@@ -639,7 +681,8 @@ def build() -> None:
 
     layout = next(l for l in prs.slide_layouts if l.name == "内容页5")
     builders = [slide_task, slide_data, slide_model, slide_train, slide_scale_curves,
-                slide_scale_human, slide_sampling, slide_tokenizer, slide_summary, slide_backup]
+                slide_scale_human, slide_architecture, slide_kv_cache, slide_sampling,
+                slide_tokenizer, slide_summary, slide_backup]
     new = []
     for b in builders:
         s = prs.slides.add_slide(layout)
@@ -647,13 +690,13 @@ def build() -> None:
         new.append(s)
 
     notes(cover, "【约 10 秒】各位老师好，我们组的题目是 B03：从零训练一个迷你语言模型。")
-    notes(toc, "【约 10 秒】分四部分：任务与数据、模型与训练、三组对比实验，最后现场演示界面。")
-    notes(demo, "【约 2 分钟】切到浏览器（http://127.0.0.1:7860，提前启动 python app/app.py --preload all）。"
+    notes(toc, "【约 10 秒】先讲任务、数据与训练，再看模型规模、架构消融和 KV Cache，最后演示网页。")
+    notes(demo, "【约 2 分钟】切到浏览器（http://127.0.0.1:7860，提前启动 python app/server.py --preload all）。"
                 "按 docs/defense/demo.md 第三节的脚本演示；出问题按第四节兜底，或翻到最后的附录页。")
     notes(thanks, "谢谢，欢迎提问。问答准备见 docs/defense/qa.md。")
 
-    task, data, model, train, curves, human, sampling, tokenizer, summary, backup = new
-    order = [cover, toc, task, data, model, train, curves, human, sampling, tokenizer, demo,
+    task, data, model, train, curves, human, architecture, cache, sampling, tokenizer, summary, backup = new
+    order = [cover, toc, task, data, model, train, curves, human, architecture, cache, sampling, tokenizer, demo,
              summary, thanks, backup]
 
     # 重排并删除不用的模板页：sldIdLst 只保留 order 里的页，其余页的关系一并去掉，保存时不再写入

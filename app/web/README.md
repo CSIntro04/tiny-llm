@@ -18,5 +18,6 @@ pnpm build                                    # 改完后重新构建 dist/，�
 ```
 
 - `src/components/ui/`：用 `pnpm dlx shadcn@latest add <组件名>` 生成的 shadcn 组件源码，可以直接改。
-- `src/lib/api.ts`：和后端通信；`src/sections/`：页面上的五个编号区块；`src/components/`：复用的组件；动效的 keyframes 都在 `src/index.css`。
+- `src/lib/api.ts` 封装后端接口，`src/sections/` 实现页面与实验标签，`src/components/` 保存共用组件。
+- 「实验数据」复用仓库中的训练曲线和架构消融图。开发和部署都可以用 `python app/server.py --preload none` 查看，无需模型权重。
 - 字体（Inter、思源黑体、JetBrains Mono）通过 `@fontsource-variable/*` 打包进 `dist/`，在 `src/main.tsx` 引入。

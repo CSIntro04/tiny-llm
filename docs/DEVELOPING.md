@@ -2,9 +2,9 @@
 
 写给要在这个项目上继续改代码、加实验的组员（以及 Claude Code）。项目规则的原文在根目录 [CLAUDE.md](../CLAUDE.md)，本文是它的操作版。
 
-## 1. 当前状态（2026-11-23）
+## 1. 当前状态
 
-八个阶段全部完成：三个正式模型（s10m / s50m / s100m）已在云端 RTX 5090 上训练完，实验 A（规模）、B（采样参数）、C（字符级 vs BPE）都有结论，网页界面和答辩材料都已就绪。结果摘要见根 [README.md](../README.md) 第 7 节。
+三个正式模型（s10m / s50m / s100m）已在云端 RTX 5090 上训练完成。架构消融已完成 s10m 六组、三个 seed（实验 F），以及 s100m 四组、seed `1337`（实验 G）。网页「实验数据」和答辩正文都覆盖模型规模、架构消融与 KV Cache。 [结果摘要](../README.md#7-结果摘要)
 
 2026-11-23 扩展：KV cache 已实现并合入 `main`（PR #4/#6）。模型层在 `src/model.py` 的 `forward_cached`，生成层在 `src/sample.py` 的 `_cached_logits`；测速脚本是 `src/bench_kv_cache.py`，结果见 [report/experiments.md](report/experiments.md) 实验 D。
 
@@ -134,7 +134,7 @@ conda run -n slides python docs/defense/slides/build_slides.py   # 第一次先 
 - [ ] `pytest tests/` 全部通过。
 - [ ] 改了模型、采样或界面：有 checkpoint 时跑 `python src/demo_check.py`。
 - [ ] 改了 KV cache：跑 `pytest tests/test_model.py tests/test_sample.py tests/test_server.py`，再用 `src/bench_kv_cache.py` 更新速度数字。
-- [ ] 文档里的数字（README、report/、PPT 脚本）与 `docs/figures/results.md` 一致。
+- [ ] README、实验报告、网页与 PPT 脚本按同一口径核对数字。规模训练读 `docs/figures/results.md`，架构消融读 F/G 的固定窗口复评表，KV Cache 读实验 D 的测速表。
 - [ ] 没有把大文件加进 git（`git status` 里不应出现 `.pt`、`.bin`、`.parquet`、`.tar`）。
 - [ ] 新文档放进对应的 `docs/` 子目录，并在 [docs/README.md](README.md) 的索引里加一行。
 
@@ -145,7 +145,7 @@ conda run -n slides python docs/defense/slides/build_slides.py   # 第一次先 
 下面是还可以做的方向，按从易到难排。每一项都要遵守"≤ 0.1B"和"长时间训练先确认"。
 
 1. **在 s10m 上继续做小消融**（约半小时一组）：实验 E 已经试过学习率和数据配比，还可以试 warmup 长度、dropout、`data.mix` 的其他比例（例如 `{smollm: 0.5, tinystories: 0.5}`）。s10m 在 5090 上 4.6 分钟、本地约 18 分钟就能训完，适合多试几组。
-2. **RoPE（旋转位置编码）**：不再加可学习的位置向量 `wpe`，而是把位置信息以"旋转"的方式乘进 q、k，注意力分数只依赖相对距离，长度外推更好，还省掉 `512 × C` 个参数。按上面"改模型结构"的步骤做，再用 s10m 和现有 run 对比 val loss。
+2. **架构消融的后续实验**：在 s100m 上为 GPT、RoPE 和完整 Llama 式补充配对 seed，检验单 seed 复评所见改善的稳定性。
 3. **中文字符级小模型**：课程建议里提到的中文路线。字符级、过滤低频字后约 5000 字的词表，数据集需要另找并先确认来源和大小。可以复用 `CharTokenizer` 和 `configs/s10m_char.yaml` 的思路。
 4. **更多评估**：例如在 TinyStories 上用固定 prompt 测重复率随 temperature 的变化曲线，或给说明文样例加事实性的人工检查表。
 5. **KV cache 的下一步**：预分配 cache buffer 避免每步 `torch.cat`，让 s10m 这种小模型也能受益；以及配合 RoPE 解决超过 `block_size` 后窗口重建、加速消失的问题。

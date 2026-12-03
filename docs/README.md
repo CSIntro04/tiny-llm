@@ -8,7 +8,9 @@ B03「从零训练迷你语言模型」的全部文档。我们在 SmolLM-Corpus
 |---|---|
 | 不训练，直接打开界面看效果 | 根目录 [README.md](../README.md) 的「快速运行 demo」 |
 | 从头复现（环境 → 数据 → 训练 → 生成） | 根目录 [README.md](../README.md) 第 1–6 节；无 GPU 干净环境的实测步骤见 [report/reproduction.md](report/reproduction.md) |
-| 看实验结论和图表 | [report/experiments.md](report/experiments.md) |
+| 看三种规模的训练曲线与盲评 | [实验 A](report/experiments.md#实验-a模型规模) |
+| 看 s10m / s100m 的架构改动与复评 | [消融对照与指标口径](report/experiments.md#架构消融对照)、[实验 F](report/experiments.md#实验-fs10m-架构消融)、[实验 G](report/experiments.md#实验-gs100m-架构消融) |
+| 看 KV Cache 原理、测速与复现 | [实验 D](report/experiments.md#实验-dkv-cache-生成加速) |
 | 准备答辩 | defense/ 下的问答、演示方案、速查表（见下表） |
 | 弄懂某一步的原理和实现细节 | design/ 下对应阶段的文档（见下表） |
 | 在这个项目上继续开发 | [DEVELOPING.md](DEVELOPING.md) |
@@ -50,9 +52,10 @@ docs/
 |---|---|
 | [data.md](report/data.md) | 数据集说明：来源、许可、下载文件与 sha256、清洗与丢弃统计、分词器、token 数 |
 | [model.md](report/model.md) | 模型结构图（含 Block 内张量形状）、按组件的参数量统计、训练设置表 |
-| [experiments.md](report/experiments.md) | 实验 A/B/C 的结果、图表、生成样例、盲评和结论，以及 KV cache 加速实验 D、训练设置实验 E |
+| [experiments.md](report/experiments.md) | 模型规模、架构消融和 KV Cache 三条主线，含采样、分词、训练设置的对照结果 |
 | [reproduction.md](report/reproduction.md) | 2026-11-20 在无 GPU 干净环境复现的完整步骤、实测数据、bf16 问题和改动清单 |
 | [training_llama_ablation.md](report/training_llama_ablation.md) | 实验 F 的 s10m 架构消融训练、结果下载和三 seed 复评步骤 |
+| [training_s100m_architecture.md](report/training_s100m_architecture.md) | s100m 架构消融方案、RTX 5090 训练命令和统一复评步骤 |
 
 ### defense/：答辩
 
