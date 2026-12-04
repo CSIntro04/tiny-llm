@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="724" viewBox="0 0 920 724" role="img" aria-labelledby="title desc">
+  <title id="title">tiny-llm system pipeline</title>
+  <desc id="desc">The Parquet corpora are cleaned, split, and tokenized. Sampled token windows train a decoder-only Transformer. Model checkpoints support text generation and offline evaluation, while training logs provide the loss curves.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#34465b"/>
+    </marker>
+  </defs>
+
+  <rect width="920" height="724" fill="#fff"/>
+  <path d="M32 51H888M32 242H888M32 572H888" fill="none" stroke="#cbd4de"/>
+
+  <g fill="#253e59" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" letter-spacing="1.4">
+    <text x="32" y="34">(a) DATA PREPARATION</text>
+    <text x="32" y="224">(b) MODEL TRAINING</text>
+    <text x="32" y="554">(c) INFERENCE AND EVALUATION</text>
+  </g>
+
+  <g stroke="#688097" stroke-width="1.3">
+    <g fill="#fff">
+      <rect x="32" y="77" width="232" height="96" rx="3"/>
+      <rect x="344" y="77" width="232" height="96" rx="3"/>
+      <rect x="656" y="77" width="232" height="96" rx="3"/>
+      <rect x="96" y="420" width="280" height="76" rx="3"/>
+      <rect x="544" y="420" width="280" height="76" rx="3"/>
+    </g>
+    <g fill="#eff4f9">
+      <rect x="305" y="282" width="310" height="88" rx="3"/>
+      <rect x="96" y="614" width="280" height="84" rx="3"/>
+      <rect x="544" y="614" width="280" height="84" rx="3"/>
+    </g>
+  </g>
+
+  <g fill="none" stroke="#34465b" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#arrow)">
+    <path d="M264 125H344"/>
+    <path d="M576 125H656"/>
+    <path d="M772 173V203H460V282"/>
+    <path d="M460 370V394H236V420"/>
+    <path d="M460 370V394H684V420"/>
+    <path d="M348 496V614"/>
+    <path d="M348 521H612V614"/>
+    <path d="M746 496V614" stroke-dasharray="5 4"/>
+  </g>
+  <circle cx="348" cy="521" r="3" fill="#34465b"/>
+
+  <g fill="#182637" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" text-anchor="middle">
+    <text x="148" y="109">Source corpora</text>
+    <text x="460" y="109">Preprocessing</text>
+    <text x="772" y="109">Tokenized corpus</text>
+    <text x="460" y="319">Decoder-only Transformer</text>
+    <text x="236" y="451">Model checkpoints</text>
+    <text x="684" y="451">Training log</text>
+    <text x="236" y="649">Text generation</text>
+    <text x="684" y="649">Offline evaluation</text>
+  </g>
+  <g fill="#36495f" font-family="Arial, Helvetica, sans-serif" font-size="16" text-anchor="middle">
+    <text x="148" y="140">SmolLM and TinyStories</text>
+    <text x="460" y="140">Clean, split, and tokenize</text>
+    <text x="772" y="136">Token files, tokenizer,</text>
+    <text x="772" y="157">and metadata</text>
+    <text x="474" y="267" text-anchor="start">Sample token windows</text>
+    <text x="460" y="348">Next-token prediction</text>
+    <text x="236" y="478">Model weights and training state</text>
+    <text x="684" y="478">Loss and throughput</text>
+    <text x="758" y="597" text-anchor="start">Loss curves</text>
+    <text x="236" y="678">CLI, FastAPI, and Gradio</text>
+    <text x="684" y="678">Validation loss, samples, blind ratings</text>
+  </g>
+</svg>
