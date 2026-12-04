@@ -355,7 +355,7 @@ AdamW β=(0.9, 0.95)、weight decay 0.1、grad clip 1.0、seed 1337、bf16。
 
 ### 正式结果
 
-服务器实验 `20261130_234100` 的六组均以 `128 × 2` 完成。下表取各组训练日志 step 2290 的验证 loss，差值为该组减去 GPT。性能指标和分语料结果见 [结果表](../results/architecture_20261130_234100/results.md) 。
+服务器实验 `20261130_234100` 的六组均以 `128 × 2` 完成。下表取各组训练日志 step 2290 的验证 loss，差值为该组减去 GPT。性能指标和分语料结果见 [结果表](../results/architecture_20261130_234100/results.md)。
 
 ![首批 s10m 架构实验的加权验证 loss 曲线](../results/architecture_20261130_234100/val_overlay_tokens.png)
 

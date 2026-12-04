@@ -52,6 +52,15 @@ export default defineConfig({
     search: {
       provider: 'local',
       options: {
+        miniSearch: {
+          options: {
+            tokenize: (value) => {
+              // 构建和浏览器查询使用同一种分词，能命中连续中文里的词语。
+              const words = new Intl.Segmenter('zh-CN', { granularity: 'word' }).segment(value)
+              return Array.from(words).filter((word) => word.isWordLike).map((word) => word.segment)
+            },
+          },
+        },
         translations: {
           button: { buttonText: '搜索文档', buttonAriaLabel: '搜索文档' },
           modal: {
