@@ -4,10 +4,19 @@ B03「从零训练迷你语言模型」的全部文档。我们在 SmolLM-Corpus
 
 ## 按需求找文档
 
+| 站点导读 | 适用场景 |
+|---|---|
+| [快速开始](guide/getting-started.md) | 建环境、下载权重、运行命令行和网页 |
+| [数据与训练](guide/training.md) | 预处理、冒烟、优化器、产物与续训 |
+| [模型与系统数据流](guide/architecture.md) | Transformer 张量形状、架构开关和源码入口 |
+| [推理与接口](guide/inference.md) | KV Cache、采样参数、FastAPI 与 SSE |
+| [评测口径](guide/evaluation.md) | 对照实验 A–G 和结论的适用范围 |
+| [维护与发布文档](guide/publishing.md) | pnpm 构建、预览及 GitHub Pages |
+
 | 我想…… | 看这里 |
 |---|---|
-| 不训练，直接打开界面看效果 | 根目录 [README.md](../README.md) 的「快速运行 demo」 |
-| 从头复现（环境 → 数据 → 训练 → 生成） | 根目录 [README.md](../README.md) 第 1–6 节；无 GPU 干净环境的实测步骤见 [report/reproduction.md](report/reproduction.md) |
+| 不训练，直接打开界面看效果 | 根目录 [README.md](https://github.com/CSIntro04/tiny-llm/blob/main/README.md) 的「快速运行 demo」 |
+| 从头复现（环境 → 数据 → 训练 → 生成） | 根目录 [README.md](https://github.com/CSIntro04/tiny-llm/blob/main/README.md) 第 1–6 节；无 GPU 干净环境的实测步骤见 [report/reproduction.md](report/reproduction.md) |
 | 看三种规模的训练曲线与盲评 | [实验 A](report/experiments.md#实验-a模型规模) |
 | 看 s10m / s100m 的架构改动与复评 | [消融对照与指标口径](report/experiments.md#架构消融对照)、[实验 F](report/experiments.md#实验-fs10m-架构消融)、[实验 G](report/experiments.md#实验-gs100m-架构消融) |
 | 看 KV Cache 原理、测速与复现 | [实验 D](report/experiments.md#实验-dkv-cache-生成加速) |

@@ -17,9 +17,9 @@
 
 六组总参数相差不到 **0.5%**。s100m 的 SwiGLU 中间宽度为 2048，三张前馈权重矩阵的权重总数等于原版两张矩阵的权重总数。[GLU Variants Improve Transformer](https://arxiv.org/abs/2002.05202)
 
-统一使用 seed `1337`、同一份 `data/processed/`、上下文 `512`、BF16、`batch_size=64` 和 `grad_accum=4`。每步 **131,072 token**，共 **11,450 步 / 1,500,774,400 token**。学习率沿用 `4e-4`、200 步 warmup 和 cosine 衰减。[s100m 正式配置](../../configs/s100m.yaml)
+统一使用 seed `1337`、同一份 `data/processed/`、上下文 `512`、BF16、`batch_size=64` 和 `grad_accum=4`。每步 **131,072 token**，共 **11,450 步 / 1,500,774,400 token**。学习率沿用 `4e-4`、200 步 warmup 和 cosine 衰减。[s100m 正式配置](https://github.com/CSIntro04/tiny-llm/blob/main/configs/s100m.yaml)
 
-- **四组约 7 小时 44 分钟有效训练，建议预留 9–10 小时墙钟。** 原版 GPT 在 5090 上的历史记录是 115.9 分钟、稳定吞吐约 216k tok/s、峰值已分配显存 16.49 GB。其他架构的速度和显存以冒烟为准。[历史训练日志](../../runs/s100m.out)
+- **四组约 7 小时 44 分钟有效训练，建议预留 9–10 小时墙钟。** 原版 GPT 在 5090 上的历史记录是 115.9 分钟、稳定吞吐约 216k tok/s、峰值已分配显存 16.49 GB。其他架构的速度和显存以冒烟为准。[历史训练日志](https://github.com/CSIntro04/tiny-llm/blob/main/runs/s100m.out)
 - **六组约 11 小时 35 分钟有效训练。** 若报告需要四项改动各自的 s100m 单项结果，跑满六组。若主要关心完整组能否稳定胜过 GPT，优先把额外两组预算用在 seed `2027` 的 GPT 与 Llama 配对复跑。
 - **已有数据之外，四组建议留 40 GB，六组建议留 60 GB。** 每个含优化器状态的 checkpoint 约 1.27 GB，每个正式 run 最多保留 5 个，每个冒烟 run 最多保留 2 个。5060 Ti 8GB 可用于小批量冒烟或复评，正式组集中在同一台 5090 上。
 
