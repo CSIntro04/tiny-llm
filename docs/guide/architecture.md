@@ -2,17 +2,7 @@
 
 项目实现的是英文自回归语言模型。训练时对序列每个位置预测下一个 token。生成时把采出的 token 拼回上下文，再预测下一个。
 
-```text
-Parquet → prepare.py → 分来源、分 split 的 token 文件 + tokenizer.json + meta.json
-                           ↓
-                    utils.get_batch → train.py → model.GPT
-                                                     ↓
-                                               checkpoint
-                                                     ↓
-                             CLI / FastAPI / Gradio ← sample.py
-                                                     ↓
-                               评估表、训练曲线、续写样例与盲评
-```
+![tiny-llm 系统数据流图。Parquet 语料经预处理、分词和批次采样后用于 GPT 训练，训练生成 checkpoint 和日志。checkpoint 用于命令行、FastAPI、Gradio 续写以及离线评估，训练日志用于绘制损失曲线。](./system-data-flow.svg)
 
 ## 数据到批次
 
