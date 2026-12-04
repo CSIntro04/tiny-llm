@@ -1,6 +1,6 @@
 # 干净环境复现记录（2026-11-20/21）
 
-> 目的：验证一位没参与开发的组员，能否只按根目录 [README.md](../../README.md) 从零跑到 debug 模型生成。
+> 目的：验证一位没参与开发的组员，能否只按根目录 [README.md](https://github.com/CSIntro04/tiny-llm/blob/main/README.md) 从零跑到 debug 模型生成。
 > 结论：**可以**。在一台没有 NVIDIA GPU 的 Linux 机器上，环境创建 94 秒、数据 3 分 36 秒、debug 训练 50.8 分钟，最终能正常生成；过程中发现的问题已补进 README 和 [01-environment.md](../design/01-environment.md)。
 
 ## 1. 复现环境
