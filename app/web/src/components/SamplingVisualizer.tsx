@@ -8,7 +8,9 @@ import { Card } from "@/components/ui/card"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
-// 模拟模型在 "Once upon a time, there was a ___" 处输出的 8 个典型候选词原始 logit
+const EXAMPLE_PROMPT = "Once upon a time, there was a"
+
+// 模拟模型在示例提示词之后输出的 8 个典型候选词原始 logit
 const SAMPLE_CANDIDATES: { token: string; logit: number }[] = [
   { token: "little", logit: 4.35 },
   { token: "young", logit: 3.65 },
@@ -162,6 +164,13 @@ export function SamplingVisualizer({
           {keptCount} / {bars.length} 保留
         </Badge>
       </div>
+
+      {compact && (
+        <p className="bg-field text-ink-2 mb-2.5 rounded-md px-2 py-1.5 text-[11.5px] leading-relaxed">
+          <span className="text-muted-foreground mr-1.5 text-[10px]">示例提示词</span>
+          <span lang="en">{EXAMPLE_PROMPT}</span>
+        </p>
+      )}
 
       <div className="flex flex-1 flex-col justify-between gap-1.5">
         {bars.map((b) => {
