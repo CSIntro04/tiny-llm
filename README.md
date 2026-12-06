@@ -150,7 +150,7 @@ python src/train.py --config configs/s100m.yaml --resume                       #
 
 checkpoint 不进 git。原版演示包包含三个正式模型的仅权重 checkpoint，共 701 MB，可用于生成和评估。续训需要另存的完整 checkpoint。
 
-- 交大云盘：<https://pan.sjtu.edu.cn/web/share/06331c94b063e87b7ef93d24f815a991> → 下载 `tiny-llm-weights.tar`
+- 交大云盘：<https://pan.sjtu.edu.cn/web/share/a028b655659437d77e18fdd72990daa8>（分享页包含多个归档文件，下载 demo 权重时选择 `tiny-llm-weights.tar`）
 - 在项目根目录解压：`tar xf tiny-llm-weights.tar -C runs/`，得到 `runs/{s10m,s50m,s100m}/ckpt_best.pt`
 
 自己训练完也可以这样导出：`python src/export.py --runs runs/s10m runs/s50m runs/s100m --out release/`。
