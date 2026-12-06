@@ -32,3 +32,8 @@ docs/defense/slides/*.pptx
 
 # 前端依赖（app/web/dist 构建产物要提交，演示机不用装 Node）
 app/web/node_modules/
+
+# VitePress 文档站的依赖与产物
+/node_modules/
+/docs/.vitepress/cache/
+/docs/.vitepress/dist/

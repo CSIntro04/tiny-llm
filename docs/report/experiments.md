@@ -113,7 +113,7 @@
 
 ### 人工盲评
 
-- 打分表：[blind_eval/sheet.md](../results/blind_eval/sheet.md)。30 条样本打乱顺序，看不到模型名，只有编号 S01–S30；答案在 [blind_eval/key.json](../results/blind_eval/key.json)。
+- 打分表：[blind_eval/sheet.md](../results/blind_eval/sheet.md)。30 条样本打乱顺序，看不到模型名，只有编号 S01–S30；答案在 [blind_eval/key.json](https://github.com/CSIntro04/tiny-llm/blob/main/docs/results/blind_eval/key.json)。
 - 五位打分人各自独立打分，填好的表在 `docs/results/blind_eval/R1.md`–`R5.md`（匿名编号；R4、R5 是后来补充的两份）。每条 4 项，每项 1–5 分：语法、连贯、事实（只评说明文）、重复（越少分越高）。
 - 汇总：`python src/score_blind.py --sheets docs/results/blind_eval/R*.md --flip_repeat R3`，完整结果在 [blind_eval/summary.md](../results/blind_eval/summary.md)。
 
@@ -355,7 +355,9 @@ AdamW β=(0.9, 0.95)、weight decay 0.1、grad clip 1.0、seed 1337、bf16。
 
 ### 正式结果
 
-服务器实验 `20261130_234100` 的六组均以 `128 × 2` 完成。下表取各组训练日志 step 2290 的验证 loss，差值为该组减去 GPT。性能指标和分语料结果见 [结果表](../results/architecture_20261130_234100/results.md) 和 [验证曲线](../results/architecture_20261130_234100/val_overlay_tokens.png)。
+服务器实验 `20261130_234100` 的六组均以 `128 × 2` 完成。下表取各组训练日志 step 2290 的验证 loss，差值为该组减去 GPT。性能指标和分语料结果见 [结果表](../results/architecture_20261130_234100/results.md)。
+
+![首批 s10m 架构实验的加权验证 loss 曲线](../results/architecture_20261130_234100/val_overlay_tokens.png)
 
 | 组别 | 最终加权验证 loss | 相对 GPT |
 |---|---:|---:|
@@ -399,11 +401,11 @@ AdamW β=(0.9, 0.95)、weight decay 0.1、grad clip 1.0、seed 1337、bf16。
 
 ### 生成样本
 
-每组用相同的 5 个故事提示词和 5 个说明文提示词续写，共 60 条。完整 Llama 式的说明文平均 distinct-2（不同二元组的占比）为 0.774，GPT 和 RoPE 分别为 0.637 和 0.604。三组对 `Photosynthesis is the process` 的续写都有重复和主题偏移。故事组中，GPT 在 `Lily wanted to` 后转写 Timmy，完整 Llama 式保留了 Lily，但把对话角色从 Ben 换成了 Tom。这批样本只覆盖一个采样 seed，distinct-2 反映重复程度，生成质量仍需更大样本的人工评估。见[生成样本](../results/architecture_20261130_234100/samples.md)和[原始 JSONL](../results/architecture_20261130_234100/samples.jsonl)。
+每组用相同的 5 个故事提示词和 5 个说明文提示词续写，共 60 条。完整 Llama 式的说明文平均 distinct-2（不同二元组的占比）为 0.774，GPT 和 RoPE 分别为 0.637 和 0.604。三组对 `Photosynthesis is the process` 的续写都有重复和主题偏移。故事组中，GPT 在 `Lily wanted to` 后转写 Timmy，完整 Llama 式保留了 Lily，但把对话角色从 Ben 换成了 Tom。这批样本只覆盖一个采样 seed，distinct-2 反映重复程度，生成质量仍需更大样本的人工评估。见[生成样本](../results/architecture_20261130_234100/samples.md)和[原始 JSONL](https://github.com/CSIntro04/tiny-llm/blob/main/docs/results/architecture_20261130_234100/samples.jsonl)。
 
 ### 开跑前
 
-在 Linux 或 WSL2 的 Bash 中，从项目根目录运行。激活 `tiny-llm` 环境，运行 `python src/check_env.py`，确认四个 `data/processed/{smollm,tinystories}_{train,val}.bin` 和原版对应的 `meta.json`、`tokenizer.json` 都在。如果缺数据，优先从已有训练机复制同一份，或按 [README 的数据准备流程](../../README.md#2-数据)恢复。
+在 Linux 或 WSL2 的 Bash 中，从项目根目录运行。激活 `tiny-llm` 环境，运行 `python src/check_env.py`，确认四个 `data/processed/{smollm,tinystories}_{train,val}.bin` 和原版对应的 `meta.json`、`tokenizer.json` 都在。如果缺数据，优先从已有训练机复制同一份，或按 [README 的数据准备流程](https://github.com/CSIntro04/tiny-llm/blob/main/README.md#2-数据)恢复。
 
 在同一个 Bash 会话里定义以下函数。5090 用 `128 × 2`，5060 Ti 8GB 先用 `64 × 4`。若任何一组显存不足，把该机器上所有正式组统一改成 `32 × 8`。若在原生 Windows 环境运行，六组统一加 `--compile false`。
 

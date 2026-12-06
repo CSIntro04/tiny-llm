@@ -14,7 +14,7 @@ df -h .
 conda env list
 ```
 
-如果训练机已有项目，先从当前工作区同步 `configs/s10m_arch.yaml`、`src/model.py`、`src/plot_compare.py` 和 `src/eval_prompts.py`。如果还没有 `tiny-llm` 环境，按项目的清华 TUNA 和 conda-forge 设置创建环境。[README 环境配置](../../README.md#1-环境)
+如果训练机已有项目，先从当前工作区同步 `configs/s10m_arch.yaml`、`src/model.py`、`src/plot_compare.py` 和 `src/eval_prompts.py`。如果还没有 `tiny-llm` 环境，按项目的清华 TUNA 和 conda-forge 设置创建环境。[README 环境配置](https://github.com/CSIntro04/tiny-llm/blob/main/README.md#1-环境)
 
 ```bash
 # 首次创建环境时执行

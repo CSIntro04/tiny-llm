@@ -1,5 +1,7 @@
 # tiny-llm：从零训练迷你语言模型（B03）
 
+[在线技术文档](https://csintro04.github.io/tiny-llm/) · [仓库文档索引](docs/README.md)
+
 上海交通大学 Fall 2026 计算机科学导论小组项目。我们手写 Decoder-only Transformer，在 SmolLM-Corpus 1B 子集与 TinyStories 混合语料上，用自训练的 BPE-8192 词表做 next-token prediction。
 
 | 实验主线 | 研究问题与结果 |

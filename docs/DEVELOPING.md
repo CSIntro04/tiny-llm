@@ -1,10 +1,10 @@
 # 继续开发指南
 
-写给要在这个项目上继续改代码、加实验的组员（以及 Claude Code）。项目规则的原文在根目录 [CLAUDE.md](../CLAUDE.md)，本文是它的操作版。
+写给要在这个项目上继续改代码、加实验的组员（以及 Claude Code）。项目规则的原文在根目录 [CLAUDE.md](https://github.com/CSIntro04/tiny-llm/blob/main/CLAUDE.md)，本文是它的操作版。
 
 ## 1. 当前状态
 
-三个正式模型（s10m / s50m / s100m）已在云端 RTX 5090 上训练完成。架构消融已完成 s10m 六组、三个 seed（实验 F），以及 s100m 四组、seed `1337`（实验 G）。网页「实验数据」和答辩正文都覆盖模型规模、架构消融与 KV Cache。 [结果摘要](../README.md#7-结果摘要)
+三个正式模型（s10m / s50m / s100m）已在云端 RTX 5090 上训练完成。架构消融已完成 s10m 六组、三个 seed（实验 F），以及 s100m 四组、seed `1337`（实验 G）。网页「实验数据」和答辩正文都覆盖模型规模、架构消融与 KV Cache。 [结果摘要](https://github.com/CSIntro04/tiny-llm/blob/main/README.md#7-结果摘要)
 
 2026-11-23 扩展：KV cache 已实现并合入 `main`（PR #4/#6）。模型层在 `src/model.py` 的 `forward_cached`，生成层在 `src/sample.py` 的 `_cached_logits`；测速脚本是 `src/bench_kv_cache.py`，结果见 [report/experiments.md](report/experiments.md) 实验 D。
 
@@ -73,7 +73,7 @@ parquet ──prepare.py──▶ data/processed/*.bin（uint16） + tokenizer.j
 
 ## 3. 开发规则速查
 
-完整规则见 [CLAUDE.md](../CLAUDE.md)，最容易忘的几条：
+完整规则见 [CLAUDE.md](https://github.com/CSIntro04/tiny-llm/blob/main/CLAUDE.md)，最容易忘的几条：
 
 - **`src/model.py` 必须手写**，不能用 HuggingFace 的模型类或 `Trainer`。关键代码写中文注释，标出张量形状。
 - **参数量不超过 0.1B**（约 1.1 亿），词表保持小（BPE 8192 / 字符级）。
@@ -112,7 +112,7 @@ parquet ──prepare.py──▶ data/processed/*.bin（uint16） + tokenizer.j
 
 ### 改网页界面
 
-- 前端：按 [app/web/README.md](../app/web/README.md) 装 Node + pnpm，`pnpm dev` 开发，改完 `pnpm build` 并**把 `app/web/dist/` 一起提交**。
+- 前端：按 [app/web/README.md](https://github.com/CSIntro04/tiny-llm/blob/main/app/web/README.md) 装 Node + pnpm，`pnpm dev` 开发，改完 `pnpm build` 并**把 `app/web/dist/` 一起提交**。
 - 新接口：`app/server.py` 加路由 → `app/web/src/lib/api.ts` 加类型和调用 → `tests/test_server.py` 加测试。两套界面都要用的逻辑放 `app/common.py`。
 - 安全约定：只接受 `list_checkpoints()` 列出的路径，不把 `runs/` 整个挂成静态目录。
 - Gradio 备用界面 `app/app.py` 不必跟着加新功能，但要保证还能启动（答辩兜底用）。
