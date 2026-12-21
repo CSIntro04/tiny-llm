@@ -43,8 +43,6 @@ export default defineConfig({
           { text: '指标与结论', link: '/guide/evaluation' },
           { text: '完整实验报告', link: '/report/experiments' },
           { text: '从头复现记录', link: '/report/reproduction' },
-          { text: '答辩演示', link: '/defense/demo' },
-          { text: '答辩问答', link: '/defense/qa' },
         ],
       },
     ],

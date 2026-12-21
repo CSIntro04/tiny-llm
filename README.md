@@ -45,7 +45,7 @@ python app/server.py --preload all
 - 没有 GPU 也能跑（自动用 CPU，s100m 约 25 tok/s）。
 - 想先确认一切正常：`python src/demo_check.py`（检查 GPU、三个 checkpoint、生成结果是否与记录一致）。
 - 网页打不开时的备用界面：`python app/app.py --preload all`（Gradio 版，功能相同，没有流式输出）。
-- 页面里有什么、怎么用，见第 6 节；答辩现场的演示流程见 `docs/defense/demo.md`。
+- 页面里有什么、怎么用，见第 6 节。
 
 ## 1. 环境
 

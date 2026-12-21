@@ -692,8 +692,8 @@ def build() -> None:
     notes(cover, "【约 10 秒】各位老师好，我们组的题目是 B03：从零训练一个迷你语言模型。")
     notes(toc, "【约 10 秒】先讲任务、数据与训练，再看模型规模、架构消融和 KV Cache，最后演示网页。")
     notes(demo, "【约 2 分钟】切到浏览器（http://127.0.0.1:7860，提前启动 python app/server.py --preload all）。"
-                "按 docs/defense/demo.md 第三节的脚本演示；出问题按第四节兜底，或翻到最后的附录页。")
-    notes(thanks, "谢谢，欢迎提问。问答准备见 docs/defense/qa.md。")
+                "按网页界面的生成与实验数据功能演示；出问题按最后的附录页兜底。")
+    notes(thanks, "谢谢，欢迎提问。")
 
     task, data, model, train, curves, human, architecture, cache, sampling, tokenizer, summary, backup = new
     order = [cover, toc, task, data, model, train, curves, human, architecture, cache, sampling, tokenizer, demo,
