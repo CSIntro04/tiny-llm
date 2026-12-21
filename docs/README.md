@@ -70,8 +70,6 @@ docs/
 
 | 文件 | 内容 |
 |---|---|
-| [qa.md](defense/qa.md) | 答辩问题清单与参考回答 |
-| [demo.md](defense/demo.md) | 现场运行方案：启动步骤、演示脚本与预期输出、兜底方案 |
 | [glossary.md](defense/glossary.md) | 概念速查（每条 2–3 句），答辩前通读 |
 | `slides/` | 答辩 PPT 生成脚本 `build_slides.py`、模板和它的 conda 环境（生成的 pptx 不进 git） |
 

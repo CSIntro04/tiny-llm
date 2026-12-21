@@ -15,7 +15,7 @@ README.md            项目简介 + 完整复现步骤
 docs/report/data.md         数据集说明（阶段 2 已有草稿，补全）
 docs/report/model.md        模型结构图、参数量统计、训练设置表
 docs/report/experiments.md  实验对比（阶段 6 产出，补全结论）
-docs/defense/qa.md           答辩问题清单与参考回答
+docs/defense/                答辩材料
 ```
 
 ## 实现要点
@@ -39,9 +39,9 @@ docs/defense/qa.md           答辩问题清单与参考回答
 - 参数量统计表：按组件（wte、wpe、每层 attn、每层 mlp、LayerNorm）分别列出四档配置的参数量，与代码打印结果一致。
 - 训练设置表：三个正式配置的全部超参数并排列出，突出"只有结构、micro-batch 和学习率不同"。
 
-### docs/defense/qa.md：答辩问题清单
+### 答辩问题清单
 
-从各阶段文件的"答辩可能被问的问题"汇总，每题写 2–4 句参考回答，并指向代码行（`src/model.py:行号`）。重点：
+从各阶段文件的“答辩可能被问的问题”汇总，每题写 2–4 句参考回答，并指向代码行（`src/model.py:行号`）。重点：
 
 | 主题 | 问题 |
 |---|---|
