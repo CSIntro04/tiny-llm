@@ -138,7 +138,6 @@ python src/sample.py --run runs/repro_debug --prompt "Once upon a time" \
 |---|---|
 | `README.md` | 安装前三项检查（环境名 / condarc / 磁盘）；94 秒建环境实测；HF 镜像；CPU bf16 坑与 `--dtype float32`；`--shards 1` 实测统计；CPU 训练和生成速度；pytest 当时 35 passed / 7 skipped（KV cache 扩展后为 44 passed / 7 skipped） |
 | `docs/design/01-environment.md` | 6.1 节补 CPU 精度说明；常见坑新增 HF DNS、环境重名、bf16 极慢、prepare 中断；新增 2026-11-20 复现记录 |
-| `docs/defense/qa.md` | 新增「八、复现与环境」5 个问答；勾掉「干净环境复现」待办 |
 
 提交方式（不直接改 `main`）：
 
