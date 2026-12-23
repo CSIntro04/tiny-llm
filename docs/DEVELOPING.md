@@ -4,7 +4,7 @@
 
 ## 1. 当前状态
 
-三个正式模型（s10m / s50m / s100m）已在云端 RTX 5090 上训练完成。架构消融已完成 s10m 六组、三个 seed（实验 F），以及 s100m 四组、seed `1337`（实验 G）。网页「实验数据」和答辩正文都覆盖模型规模、架构消融与 KV Cache。 [结果摘要](https://github.com/CSIntro04/tiny-llm/blob/main/README.md#7-结果摘要)
+三个正式模型（s10m / s50m / s100m）已在云端 RTX 5090 上训练完成。架构消融已完成 s10m 六组、三个 seed（实验 F），以及 s100m 四组、seed `1337`（实验 G）。网页「实验数据」和答辩正文都覆盖模型规模、架构消融与 KV Cache。[结果摘要](guide/evaluation.md#三条主线)
 
 2026-11-23 扩展：KV cache 已实现并合入 `main`（PR #4/#6）。模型层在 `src/model.py` 的 `forward_cached`，生成层在 `src/sample.py` 的 `_cached_logits`；测速脚本是 `src/bench_kv_cache.py`，结果见 [report/experiments.md](report/experiments.md) 实验 D。
 
@@ -29,9 +29,9 @@
 
 只复现实验 F 的验证 loss 时，可直接使用网盘复评包提供的 checkpoint 和验证数据。用同版仓库代码，按[训练手册第 8 步](report/training_llama_ablation.md#8-从网盘复评三个-seed)解包并运行评估。
 
-1. 建环境：`conda env create -f environment.yml && conda activate tiny-llm && python src/check_env.py`（镜像配置见根 README 第 1 节）。没有 NVIDIA 显卡（Mac 等）把 `environment.yml` 换成 `environment-cpu.yml`。
+1. 建环境：`conda env create -f environment.yml && conda activate tiny-llm && python src/check_env.py`（参见[清华 TUNA 镜像配置](design/01-environment.md#1-配置-conda-镜像condarc)）。没有 NVIDIA 显卡（Mac 等）把 `environment.yml` 换成 `environment-cpu.yml`。
 2. 数据：`python src/prepare.py --datasets smollm,tinystories --tokenizer bpe --vocab_size 8192 --shards all`（约 25 分钟），或者直接从旧机器拷 `data/processed/*.bin`。
-3. 模型：只需要生成 → 从交大云盘下载 `tiny-llm-weights.tar` 解压到 `runs/`；需要续训 → 用 `runs.tar.gz`（`tar xzf runs.tar.gz`，含优化器状态）。
+3. 模型：只需要生成 → 按[快速开始](guide/getting-started.md#使用训练好的模型续写)下载并解压 `tiny-llm-weights.tar`；需要续训 → 用 `runs.tar.gz`（`tar xzf runs.tar.gz`，含优化器状态）。
 4. 检查：`pytest tests/`，再 `python src/demo_check.py`。
 
 ## 2. 代码地图
@@ -150,4 +150,4 @@ conda run -n slides python docs/defense/slides/build_slides.py   # 第一次先 
 4. **更多评估**：例如在 TinyStories 上用固定 prompt 测重复率随 temperature 的变化曲线，或给说明文样例加事实性的人工检查表。
 5. **KV cache 的下一步**：预分配 cache buffer 避免每步 `torch.cat`，让 s10m 这种小模型也能受益；以及配合 RoPE 解决超过 `block_size` 后窗口重建、加速消失的问题。
 
-完成的方向请在 [report/experiments.md](report/experiments.md) 追加一节，并更新根 README 的结果摘要。
+完成的方向请在 [report/experiments.md](report/experiments.md) 追加一节，并更新根 README 的「我们发现了什么？」。

@@ -15,8 +15,8 @@ B03「从零训练迷你语言模型」的全部文档。我们在 SmolLM-Corpus
 
 | 我想…… | 看这里 |
 |---|---|
-| 不训练，直接打开界面看效果 | 根目录 [README.md](https://github.com/CSIntro04/tiny-llm/blob/main/README.md) 的「快速运行 demo」 |
-| 从头复现（环境 → 数据 → 训练 → 生成） | 根目录 [README.md](https://github.com/CSIntro04/tiny-llm/blob/main/README.md) 第 1–6 节；无 GPU 干净环境的实测步骤见 [report/reproduction.md](report/reproduction.md) |
+| 不训练，直接打开界面看效果 | [浏览实验数据](guide/getting-started.md#浏览实验数据)或[使用训练好的模型续写](guide/getting-started.md#使用训练好的模型续写) |
+| 从头复现（环境 → 数据 → 训练 → 生成） | [配置环境](guide/getting-started.md#选环境) → [准备数据与训练](guide/training.md) → [生成](guide/inference.md)。另见 [CPU 复现记录](report/reproduction.md) |
 | 看三种规模的训练曲线与盲评 | [实验 A](report/experiments.md#实验-a模型规模) |
 | 看 s10m / s100m 的架构改动与复评 | [消融对照与指标口径](report/experiments.md#架构消融对照)、[实验 F](report/experiments.md#实验-fs10m-架构消融)、[实验 G](report/experiments.md#实验-gs100m-架构消融) |
 | 看 KV Cache 原理、测速与复现 | [实验 D](report/experiments.md#实验-dkv-cache-生成加速) |
@@ -85,6 +85,22 @@ docs/
 | `results/blind_eval/summary.md` | `python src/score_blind.py --sheets docs/results/blind_eval/R*.md --flip_repeat R3` |
 | `figures/*.png`、`figures/results.md` | `python src/plot_compare.py --runs runs/s10m runs/s50m runs/s100m --out docs/figures/` |
 | `figures/ckpt_eval.md`、`figures/bpb.md` | `python src/evaluate.py loss ...` / `python src/evaluate.py bpb ...` |
-| `figures/app_*.png` | 界面截图，手动截（方法见根 README 开头的注释） |
+| `figures/app_*.png` | [启动本地网页](guide/getting-started.md)后手动截图 |
 
 `figures/` 的路径被网页界面（`app/common.py` 的 `FIGURES`）和 PPT 脚本直接引用，**不要移动或改名**。
+
+## 参考文献
+
+### 模型与训练
+
+- Vaswani et al. (2017). [Attention Is All You Need](https://arxiv.org/abs/1706.03762). NeurIPS.
+- Hoffmann et al. (2022). [Training Compute-Optimal Large Language Models](https://arxiv.org/abs/2203.15556)（Chinchilla）。
+- Andrej Karpathy. [nanoGPT](https://github.com/karpathy/nanoGPT).
+- Hugging Face LLM Course. [Training a causal language model from scratch](https://huggingface.co/learn/llm-course/en/chapter7/6).
+- [AML 2024 课程资料](https://dujh22.github.io/Dujinhua_wiki/aml2024/)
+
+### 训练语料
+
+- Eldan & Li (2023). [TinyStories: How Small Can Language Models Be and Still Speak Coherent English?](https://arxiv.org/abs/2305.07759)
+- Ben Allal et al. (2024). [SmolLM-Corpus](https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus).
+- Lozhkov et al. (2024). [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu).

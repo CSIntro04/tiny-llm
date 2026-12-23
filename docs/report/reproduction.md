@@ -1,6 +1,6 @@
 # 干净环境复现记录（2026-11-20/21）
 
-> 目的：验证一位没参与开发的组员，能否只按根目录 [README.md](https://github.com/CSIntro04/tiny-llm/blob/main/README.md) 从零跑到 debug 模型生成。
+> 目的：验证一位没参与开发的组员，能否只按[当时的 README](https://github.com/CSIntro04/tiny-llm/blob/1ed1779de6fce13b6ffd3012fa91a558531fa1b0/README.md) 从零跑到 debug 模型生成。
 > 结论：**可以**。在一台没有 NVIDIA GPU 的 Linux 机器上，环境创建 94 秒、数据 3 分 36 秒、debug 训练 50.8 分钟，最终能正常生成；过程中发现的问题已补进 README 和 [01-environment.md](../design/01-environment.md)。
 
 ## 1. 复现环境
@@ -42,7 +42,7 @@ conda run -n tiny-llm-repro pytest tests/
 | `check_env.py` | bf16 relative error 2.88e-03；SDPA max diff 7.64e-03，causality OK；CPU 模式三项全部通过 |
 | `pytest tests/` | **35 passed, 7 skipped，26.95 秒** |
 
-7 个 skipped 全部来自 `tests/test_server.py`，原因是没有 `runs/s10m/ckpt_best.pt`。干净副本本来就没有 checkpoint，属于预期；下载权重或自己训练后重跑即可全部执行。这一点 README 第 8 节已经写明。
+7 个 skipped 全部来自 `tests/test_server.py`，原因是没有 `runs/s10m/ckpt_best.pt`。干净副本本来就没有 checkpoint，属于预期；下载权重或自己训练后重跑即可全部执行。现在可以按[快速开始](../guide/getting-started.md#使用训练好的模型续写)下载权重后再跑测试。
 
 > 2026-11-23 KV cache 合入 `main` 后新增了 9 个缓存测试；现在没有 checkpoint 时预期 **44 passed, 7 skipped**。本表保留 11-20 首次复现时的 35 passed 原值。
 

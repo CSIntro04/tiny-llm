@@ -29,15 +29,15 @@ python app/server.py --preload none
 
 ## 使用训练好的模型续写
 
-在干净的克隆副本中，将基础权重包解到 `runs/`。先用 CLI 验证模型和分词器能加载，再启动网页。没有 CUDA 时，两者均可回退到 CPU。
+从[交大云盘](https://pan.sjtu.edu.cn/web/share/a028b655659437d77e18fdd72990daa8)选择基础权重包 `tiny-llm-weights.tar`（约 701 MB），下载到新克隆的项目根目录。仓库已提供配套分词器。下面的命令只提取三个模型的权重，保留已有文件。先用命令行试写一句，再启动网页。没有 CUDA 时会自动使用 CPU。
 
 ```bash
-tar -xf tiny-llm-weights.tar -C runs/
+tar -xkf tiny-llm-weights.tar -C runs/ s10m/ckpt_best.pt s50m/ckpt_best.pt s100m/ckpt_best.pt
 python src/sample.py --run runs/s10m --prompt "Once upon a time" --max_new_tokens 16 --seed 42
 python app/server.py --preload all
 ```
 
-在网页「手稿创作」中选择 checkpoint，在「生成对比」中使用相同 prompt、采样参数和 seed 比较模型规模。需要备用界面时，停止 FastAPI 后运行 `python app/app.py --preload all`。权重文件和下载入口见 [仓库 README 的权重章节](https://github.com/CSIntro04/tiny-llm/blob/main/README.md#4-下载训练好的模型不想自己训练)。
+在网页「手稿创作」中选择 checkpoint，在「生成对比」中使用相同 prompt、采样参数和 seed 比较模型规模。需要备用界面时，停止 FastAPI 后运行 `python app/app.py --preload all`。
 
 | 要做的事 | 所需文件 |
 | --- | --- |
@@ -46,7 +46,7 @@ python app/server.py --preload all
 | 复算架构实验指标 | 最终 checkpoint、固定验证集及其元数据。按 [s10m 复评](../report/training_llama_ablation.md#8-从网盘复评三个-seed) 和 [s100m 复评](../report/training_s100m_architecture.md#6-重跑已完成批次的固定窗口复评) 操作 |
 | 从中断处继续训练 | 原始训练 checkpoint 和匹配的训练数据。参见 [断点续训](./training.md#产物与断点续训) |
 
-对附带 SHA-256 文件的归档，先在归档所在目录执行 `shasum -a 256 -c <校验文件>`，再查看 `tar -tf <归档>` 的目录层级。复评包可能同时包含 `runs/` 与 `data/processed/`，应在独立副本中按包内说明解压。
+复评实验 F 时，从[交大云盘](https://pan.sjtu.edu.cn/web/share/a028b655659437d77e18fdd72990daa8)另行下载 `tiny-llm-architecture-reeval.tar` 和同名的 `.sha256` 校验文件。对附带 SHA-256 文件的归档，先在归档所在目录执行 `shasum -a 256 -c <校验文件>`，再查看 `tar -tf <归档>` 的目录层级。复评包可能同时包含 `runs/` 与 `data/processed/`，应在独立副本中按包内说明解压。
 
 ## 自检与排查
 
